@@ -1,0 +1,130 @@
+:root {
+  --teal: #12857a;
+  --teal-d: #0b5e56;
+  --mint: #e6f5f2;
+  --ink: #1f2d2b;
+  --muted: #5d6f6c;
+  --line: #cfe2de;
+  --ok: #1d8a4b;
+  --ok-bg: #e3f5ea;
+  --bad: #c0392b;
+  --bad-bg: #fbeaea;
+  --warn-bg: #fff6dc;
+  --card: #ffffff;
+  --sel: #ffd66b;
+}
+* { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+body {
+  margin: 0; font-family: "Noto Sans TC", "PingFang TC", "Microsoft JhengHei", system-ui, sans-serif;
+  font-size: 18px; line-height: 1.6; color: var(--ink); background: var(--mint);
+}
+#topbar {
+  position: sticky; top: 0; z-index: 5; display: flex; align-items: center; gap: 12px;
+  padding: 10px 16px; background: var(--teal); color: #fff;
+}
+.brand { font-weight: 700; font-size: 20px; }
+#status { flex: 1; font-size: 16px; opacity: .95; }
+main { max-width: 900px; margin: 0 auto; padding: 16px 14px 60px; }
+h1 { font-size: 28px; margin: 8px 0 4px; }
+h2 { font-size: 22px; margin: 4px 0 10px; }
+h3 { font-size: 19px; margin: 14px 0 6px; }
+p { margin: 6px 0; }
+.card {
+  background: var(--card); border-radius: 16px; padding: 18px; margin: 12px 0;
+  box-shadow: 0 2px 8px rgba(18, 133, 122, .12);
+}
+.muted { color: var(--muted); font-size: 16px; }
+.small { font-size: 15px; }
+button {
+  font: inherit; cursor: pointer; border: 2px solid var(--teal); background: #fff; color: var(--teal-d);
+  border-radius: 12px; padding: 12px 18px; min-height: 52px; touch-action: manipulation;
+}
+button.primary { background: var(--teal); color: #fff; font-weight: 700; }
+button.ghost { border-color: #fff; background: transparent; color: #fff; min-height: 40px; padding: 6px 12px; }
+button:disabled { opacity: .45; cursor: default; }
+button.sel:disabled { opacity: 1; }
+button.sel { background: var(--sel); border-color: #c99700; color: var(--ink); }
+.row { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
+.grid2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 12px; }
+.choices { display: grid; gap: 10px; }
+.choices button { text-align: left; }
+.organs { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 10px; }
+.actions { display: flex; justify-content: flex-end; gap: 10px; margin-top: 14px; flex-wrap: wrap; }
+input[type=text] {
+  font: inherit; padding: 10px 12px; border: 2px solid var(--line); border-radius: 10px; width: 100%;
+}
+label.field { display: block; margin: 8px 0; }
+
+/* 版本選擇 */
+.mode { text-align: left; padding: 18px; min-height: 120px; }
+.mode b { font-size: 22px; display: block; }
+
+/* 步驟列 */
+.steps { display: flex; gap: 6px; margin: 4px 0 8px; flex-wrap: wrap; }
+.steps span {
+  padding: 4px 12px; border-radius: 99px; background: #fff; color: var(--muted); font-size: 15px; border: 1px solid var(--line);
+}
+.steps span.on { background: var(--teal); color: #fff; border-color: var(--teal); }
+.steps span.done { background: #d4ece8; color: var(--teal-d); }
+.steps span.skip { text-decoration: line-through; opacity: .5; }
+
+/* 病人卡 */
+.patient { display: flex; gap: 16px; align-items: flex-start; }
+.avatar { font-size: 64px; line-height: 1; background: var(--mint); border-radius: 50%; width: 96px; height: 96px;
+  display: flex; align-items: center; justify-content: center; flex-shrink: 0; }
+.bubble { background: #f4fbf9; border: 2px solid var(--line); border-radius: 14px; padding: 12px 14px; position: relative; }
+.tag { display: inline-block; font-size: 14px; padding: 1px 8px; border-radius: 6px; background: var(--warn-bg); border: 1px solid #e8c766; margin-left: 6px; }
+
+/* 問診 */
+.q { display: block; width: 100%; text-align: left; margin: 8px 0; }
+.q.asked { background: #f4fbf9; border-color: var(--line); color: var(--ink); cursor: default; opacity: 1; }
+.q .ans { display: block; margin-top: 6px; color: var(--teal-d); font-weight: 600; }
+.clue { font-size: 14px; color: #8a6d00; }
+
+/* 回饋 */
+.fb { border-radius: 12px; padding: 12px 14px; margin-top: 12px; }
+.fb.ok { background: var(--ok-bg); border: 2px solid var(--ok); }
+.fb.bad { background: var(--bad-bg); border: 2px solid var(--bad); }
+.fb.info { background: var(--warn-bg); border: 2px solid #e8c766; }
+
+/* 圖 */
+svg { max-width: 100%; height: auto; display: block; margin: 0 auto; }
+.diagram-wrap { background: #fbfefd; border: 2px solid var(--line); border-radius: 14px; padding: 8px; }
+.tabs { display: flex; gap: 8px; margin-bottom: 8px; }
+.tabs button { flex: 1; min-height: 46px; padding: 6px; }
+.tabs button.on { background: var(--teal); color: #fff; }
+.hit { cursor: pointer; }
+.hit:hover { filter: brightness(.95); }
+.hit.picked > :first-child, .hit.picked { stroke: #c99700 !important; stroke-width: 5px !important; }
+.note-demo { font-size: 14px; color: var(--muted); text-align: right; }
+
+/* 星星與分數 */
+.stars { font-size: 30px; letter-spacing: 2px; color: #f0b400; }
+.stars .off { color: #d5dcdb; }
+.score-big { font-size: 40px; font-weight: 800; color: var(--teal-d); }
+
+/* 表格 */
+table { border-collapse: collapse; width: 100%; }
+th, td { border: 1px solid var(--line); padding: 8px 10px; text-align: center; }
+th { background: #eef7f5; }
+
+/* 看診報告 */
+.report { background: #fff; border: 3px double var(--teal); border-radius: 6px; padding: 22px; }
+.report .head { display: flex; justify-content: space-between; align-items: flex-end; border-bottom: 2px solid var(--teal); padding-bottom: 8px; margin-bottom: 12px; }
+.report .head h1 { margin: 0; color: var(--teal-d); }
+.report .meta { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 6px 14px; margin-bottom: 12px; }
+.report .meta div { border-bottom: 1px dashed var(--line); }
+.stamp { border: 3px solid var(--bad); color: var(--bad); border-radius: 50%; width: 120px; height: 120px; display: flex; flex-direction: column;
+  align-items: center; justify-content: center; transform: rotate(-12deg); font-weight: 800; text-align: center; line-height: 1.2; }
+.report td.l { text-align: left; }
+
+/* 病歷本 */
+.book-item { border-left: 6px solid var(--teal); }
+.book-item.locked { border-left-color: #c5d3d0; color: var(--muted); }
+
+@media (max-width: 600px) {
+  body { font-size: 17px; }
+  .patient { flex-direction: column; align-items: center; }
+  .avatar { width: 80px; height: 80px; font-size: 52px; }
+}

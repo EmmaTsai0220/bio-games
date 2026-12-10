@@ -1,0 +1,129 @@
+/* 成長人生：分年齡的像素角色（嬰兒、幼兒、兒童、青少年、成人） */
+window.SPRITES = (() => {
+const INK = '#2a2238', MOUTH = '#c9706a', BLUSH = '#f4a3a3', SHOE = '#3a2e2a', UNI = '#f5f6f8', UNI2 = '#d9dee8', NAVY = '#2f3f6a', PACK = '#e0912f', PACK2 = '#b86a12';
+
+function phase(age) { return age < 1 ? 'baby' : age < 5 ? 'toddler' : age < 12 ? 'child' : age < 18 ? 'teen' : 'adult'; }
+const PH_NAME = { baby: '嬰兒', toddler: '幼兒', child: '兒童', teen: '青少年', adult: '成人' };
+const HEIGHT = { baby: 12, toddler: 15, child: 18, teen: 20, adult: 22 };
+
+function shade(hex, f) {
+  const n = parseInt(hex.slice(1), 16);
+  const c = [n >> 16, (n >> 8) & 255, n & 255].map(v => Math.max(0, Math.min(255, Math.round(v * f))));
+  return '#' + c.map(v => v.toString(16).padStart(2, '0')).join('');
+}
+
+/* 回傳零件：{x,y,w,h,c,o}；o 表示要描外框。座標是 16 格寬、由上往下 */
+function parts(ph, look, g, dir, step) {
+  const P = [], add = (x, y, w, h, c, o = true) => P.push({ x, y, w, h, c, o });
+  const skin = look.skin, hair = look.hair, shirt = look.shirt, pants = look.pants || '#3d4f7a';
+  const back = dir === 'up', side = dir === 'left' || dir === 'right';
+  const hx = 4, hy = 0, hw = 8, hh = 7;
+  const legA = step ? 1 : 0, legB = step ? 0 : 1;
+
+  // ---------- 身體 ----------
+  if (ph === 'baby') {
+    add(5, 11, 2, 1, skin); add(9, 11, 2, 1, skin);
+    add(4, 7, 8, 4, shirt); add(5, 7, 6, 1, shade(shirt, 1.12), false);
+    add(3, 7, 1, 3, shirt); add(12, 7, 1, 3, shirt); add(3, 10, 1, 1, skin); add(12, 10, 1, 1, skin);
+    if (!back) add(7, 9, 2, 1, '#ffffff', false);
+  } else if (ph === 'toddler') {
+    add(5, 11, 2, 3 - legA, pants); add(9, 11, 2, 3 - legB, pants);
+    add(5, 14 - legA, 2, 1, SHOE); add(9, 14 - legB, 2, 1, SHOE);
+    add(4, 7, 8, 4, shirt);
+    add(5, 8, 6, 3, pants, false); if (!back) { add(5, 7, 1, 1, pants, false); add(10, 7, 1, 1, pants, false); add(7, 9, 2, 1, shade(pants, 1.25), false); }
+    add(3, 7, 1, 3, shirt); add(12, 7, 1, 3, shirt); add(3, 10, 1, 1, skin); add(12, 10, 1, 1, skin);
+  } else if (ph === 'child') {
+    add(5, 13, 2, 2, pants); add(9, 13, 2, 2, pants);
+    add(5, 15, 2, 2 - legA, skin); add(9, 15, 2, 2 - legB, skin);
+    add(5, 17 - legA, 2, 1, SHOE); add(9, 17 - legB, 2, 1, SHOE);
+    add(4, 7, 8, 6, shirt);
+    add(3, 7, 1, 3, shirt); add(12, 7, 1, 3, shirt); add(3, 10, 1, 2, skin); add(12, 10, 1, 2, skin);
+    if (back) { add(5, 8, 6, 5, PACK); add(5, 8, 6, 1, PACK2, false); add(6, 10, 4, 2, PACK2, false); }
+    else { add(5, 7, 1, 5, PACK, false); add(10, 7, 1, 5, PACK, false); }
+  } else if (ph === 'teen') {
+    if (g === 'f') {
+      add(5, 16, 2, 2 - legA, skin); add(9, 16, 2, 2 - legB, skin);
+      add(5, 18 - legA, 2, 1, '#ffffff'); add(9, 18 - legB, 2, 1, '#ffffff');
+      add(5, 19 - legA, 2, 1, SHOE); add(9, 19 - legB, 2, 1, SHOE);
+      add(4, 13, 8, 3, NAVY); add(5, 14, 1, 2, shade(NAVY, 1.3), false); add(10, 14, 1, 2, shade(NAVY, 1.3), false);
+    } else {
+      add(5, 13, 2, 6 - legA, NAVY); add(9, 13, 2, 6 - legB, NAVY);
+      add(5, 19 - legA, 2, 1, SHOE); add(9, 19 - legB, 2, 1, SHOE);
+    }
+    add(4, 7, 8, 6, UNI); add(4, 12, 8, 1, UNI2, false);
+    add(3, 7, 1, 2, UNI); add(12, 7, 1, 2, UNI); add(3, 9, 1, 3, skin); add(12, 9, 1, 3, skin);
+    if (!back) {
+      add(6, 7, 1, 1, UNI2, false); add(9, 7, 1, 1, UNI2, false);
+      if (g === 'f') { add(7, 7, 2, 2, shirt, false); } else { add(7, 7, 2, 1, shirt, false); add(7, 8, 2, 3, shirt, false); }
+      add(10, 9, 1, 1, NAVY, false);
+    }
+  } else {
+    if (g === 'm') {
+      add(4, 14, 3, 7 - legA, pants); add(9, 14, 3, 7 - legB, pants);
+      add(4, 21 - legA, 3, 1, SHOE); add(9, 21 - legB, 3, 1, SHOE);
+      add(3, 7, 10, 7, shirt); add(3, 13, 10, 1, shade(shirt, .8), false);
+      add(2, 7, 1, 5, shirt); add(13, 7, 1, 5, shirt); add(2, 12, 1, 2, skin); add(13, 12, 1, 2, skin);
+      if (!back) { add(7, 7, 2, 1, skin, false); add(7, 8, 1, 1, shade(shirt, .75), false); }
+    } else {
+      add(5, 14, 2, 7 - legA, pants); add(9, 14, 2, 7 - legB, pants);
+      add(5, 21 - legA, 2, 1, SHOE); add(9, 21 - legB, 2, 1, SHOE);
+      add(4, 7, 8, 7, shirt); add(5, 11, 6, 1, shade(shirt, .8), false);
+      add(3, 7, 1, 4, shirt); add(12, 7, 1, 4, shirt); add(3, 11, 1, 2, skin); add(12, 11, 1, 2, skin);
+      if (!back) add(7, 7, 2, 1, skin, false);
+    }
+    if (look.coat) { add(ph === 'adult' && g === 'm' ? 3 : 4, 7, 2, 7, '#ffffff', false); add(ph === 'adult' && g === 'm' ? 11 : 10, 7, 2, 7, '#ffffff', false); }
+    if (look.apron) add(5, 9, 6, 5, '#d9874a', false);
+  }
+
+  // ---------- 頭 ----------
+  add(hx, hy, hw, hh, skin);
+  const H = (x, y, w, h) => add(x, y, w, h, hair);
+  const style = ph === 'baby' ? 9 : look.style;
+  if (style === 9) {
+    add(7, -1, 2, 1, hair); add(8, -2, 1, 1, hair);
+  } else if (back) {
+    H(hx, hy - 1, hw, hh);
+    if (style === 1) H(hx, hy + hh - 1, hw, 3);
+    if (style === 2) { H(hx + 3, hy + hh - 1, 2, 3); add(hx + 3, hy + 2, 2, 1, shade(hair, .7), false); }
+    if (style === 3) H(hx + 2, hy - 2, 4, 2);
+  } else {
+    H(hx, hy - 1, hw, 2);
+    if (side) {
+      const away = dir === 'left' ? hx + hw - 3 : hx;
+      H(away, hy, 3, 4);
+    } else { H(hx, hy + 1, 1, 2); H(hx + hw - 1, hy + 1, 1, 2); H(hx + 1, hy + 1, 3, 1); }
+    if (style === 1) { H(hx - 1, hy, 1, 8); H(hx + hw, hy, 1, 8); }
+    if (style === 2) { const tx = dir === 'left' ? hx - 2 : hx + hw; H(tx, hy + 1, 2, 2); H(dir === 'left' ? hx - 2 : hx + hw + 1, hy + 3, 1, 3); }
+    if (style === 3) H(hx + 2, hy - 2, 4, 2);
+  }
+  // ---------- 臉 ----------
+  if (!back) {
+    const ey = ph === 'baby' || ph === 'toddler' ? hy + 3 : hy + 3;
+    const eh = ph === 'baby' ? 1 : 2;
+    if (side) {
+      const ex = dir === 'left' ? hx + 1 : hx + hw - 2;
+      add(ex, ey, 1, eh, INK, false);
+      add(dir === 'left' ? hx + 1 : hx + hw - 3, hy + 5, 2, 1, BLUSH, false);
+    } else {
+      add(hx + 2, ey, 1, eh, INK, false); add(hx + hw - 3, ey, 1, eh, INK, false);
+      if (ph === 'baby' || ph === 'toddler' || ph === 'child') { add(hx + 1, hy + 5, 1, 1, BLUSH, false); add(hx + hw - 2, hy + 5, 1, 1, BLUSH, false); }
+      if (ph === 'baby') { add(hx + 3, hy + 5, 2, 1, '#7ec8e3', false); add(hx + 2, hy + 5, 1, 1, '#ffd27a', false); add(hx + 5, hy + 5, 1, 1, '#ffd27a', false); }
+      else add(hx + 3, hy + 5, 2, 1, MOUTH, false);
+    }
+  }
+  return P;
+}
+
+/* 畫在 ctx 上：cx 中心、by 腳底、u 每格像素 */
+function draw(ctx, cx, by, u, look, age, g, dir = 'down', step = 0, shadow = true) {
+  const ph = phase(age), Hh = HEIGHT[ph];
+  const P = parts(ph, look, g, dir, step);
+  const X = x => Math.round(cx + (x - 8) * u), Y = y => Math.round(by + (y - Hh) * u), S = v => Math.ceil(v * u);
+  if (shadow) { ctx.fillStyle = 'rgba(0,0,0,.2)'; ctx.beginPath(); ctx.ellipse(cx, by - u * .3, (ph === 'adult' ? 6 : 5) * u, 1.6 * u, 0, 0, 7); ctx.fill(); }
+  ctx.fillStyle = INK;
+  for (const p of P) if (p.o) ctx.fillRect(X(p.x - 1), Y(p.y - 1), S(p.w + 2), S(p.h + 2));
+  for (const p of P) { ctx.fillStyle = p.c; ctx.fillRect(X(p.x), Y(p.y), S(p.w), S(p.h)); }
+}
+
+return { draw, phase, PH_NAME, HEIGHT };
+})();

@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>成長人生</title>
+<meta name="claude:search" content="成長人生是一款像素風角色扮演學習遊戲，玩家自訂角色，從出生一路長大到成年。在地圖上走動、和人物對話，用神經系統和內分泌系統的招式打倒事件怪物，並做接尺與溫覺實驗、讀血糖與心跳圖表。適合國中自然科生物的神經、激素與血糖恆定自學複習。">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@500;700;900&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<section class="screen" id="title">
+  <div class="t-wrap">
+    <canvas id="title-art" width="640" height="220" aria-label="一個人從嬰兒長大到成人的像素圖"></canvas>
+    <h1>成長人生</h1>
+    <p class="t-sub">從出生到成年，用神經和激素闖過人生的每一關</p>
+    <div class="t-btns">
+      <button class="btn" id="t-new">開始新的人生</button>
+      <button class="btn ghost" id="t-continue" hidden>繼續</button>
+    </div>
+    <p class="t-foot">範圍：4‧1 神經系統、4‧2 內分泌系統、5‧3 血糖的恆定</p>
+  </div>
+</section>
+
+<section class="screen" id="create" hidden>
+  <form class="win create" id="create-form">
+    <h2 class="q">建立你的角色</h2>
+    <div class="c-grid">
+      <canvas id="pv" width="200" height="180" aria-label="角色預覽"></canvas>
+      <div class="c-fields">
+        <label class="lab" for="c-name">名字</label>
+        <input id="c-name" maxlength="8" autocomplete="off" placeholder="最多 8 個字">
+        <span class="lab">性別</span>
+        <div class="seg"><button type="button" data-g="m">男生</button><button type="button" data-g="f">女生</button></div>
+        <span class="lab">髮型</span>
+        <div class="seg"><button type="button" data-st="0" class="on">短髮</button><button type="button" data-st="1">長髮</button><button type="button" data-st="2">馬尾</button></div>
+        <span class="lab">膚色</span><div class="sws" id="c-skin"></div>
+        <span class="lab">髮色</span><div class="sws" id="c-hair"></div>
+        <span class="lab">衣服</span><div class="sws" id="c-shirt"></div>
+      </div>
+    </div>
+    <p class="muted">性別會影響青春期那一站的劇情。你的身高和能力值，要看一路上的生活選擇。</p>
+    <button class="btn" id="c-go" disabled>出生！</button>
+  </form>
+</section>
+
+<section class="screen" id="game" hidden>
+  <header class="hud">
+    <div class="hud-me"><b id="hud-name"></b><span id="hud-lv"></span><div class="xp"><i id="hud-xp"></i></div></div>
+    <div class="hud-stage"><span id="hud-stage"></span><span id="hud-h"></span></div>
+    <nav class="hud-btns"><button id="b-stats">能力</button><button id="b-book">圖鑑</button><button id="b-menu">選單</button></nav>
+  </header>
+  <div id="stage-box">
+    <canvas id="map"></canvas>
+    <div id="dlg" class="win" hidden><span id="dlg-who"></span><p id="dlg-text"></p><span class="more">點一下繼續</span></div>
+    <div id="toast" hidden></div>
+  </div>
+</section>
+
+<section class="screen" id="report" hidden></section>
+
+<div id="ov" hidden><div id="ov-card" class="win" role="dialog" aria-modal="true"></div></div>
+
+<script src="data.js"></script>
+<script src="sprites.js"></script>
+<script src="../shared/cloud.js"></script>
+<script src="game.js"></script>
+</body>
+</html>
