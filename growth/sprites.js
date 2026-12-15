@@ -13,7 +13,7 @@ function shade(hex, f) {
 }
 
 /* 回傳零件：{x,y,w,h,c,o}；o 表示要描外框。座標是 16 格寬、由上往下 */
-function parts(ph, look, g, dir, step) {
+function parts(ph, look, g, dir, step, mood) {
   const P = [], add = (x, y, w, h, c, o = true) => P.push({ x, y, w, h, c, o });
   const skin = look.skin, hair = look.hair, shirt = look.shirt, pants = look.pants || '#3d4f7a';
   const back = dir === 'up', side = dir === 'left' || dir === 'right';
@@ -105,19 +105,71 @@ function parts(ph, look, g, dir, step) {
       add(ex, ey, 1, eh, INK, false);
       add(dir === 'left' ? hx + 1 : hx + hw - 3, hy + 5, 2, 1, BLUSH, false);
     } else {
-      add(hx + 2, ey, 1, eh, INK, false); add(hx + hw - 3, ey, 1, eh, INK, false);
+      if (mood === 'happy') { // 笑瞇瞇的 ^ ^ 眼睛
+        add(hx + 1, ey + 1, 1, 1, INK, false); add(hx + 2, ey, 1, 1, INK, false); add(hx + 3, ey + 1, 1, 1, INK, false);
+        add(hx + hw - 4, ey + 1, 1, 1, INK, false); add(hx + hw - 3, ey, 1, 1, INK, false); add(hx + hw - 2, ey + 1, 1, 1, INK, false);
+      } else if (mood === 'sad') { // 垂下來的眼睛
+        add(hx + 1, ey + 1, 1, 1, INK, false); add(hx + 2, ey, 1, 1, INK, false);
+        add(hx + hw - 3, ey, 1, 1, INK, false); add(hx + hw - 2, ey + 1, 1, 1, INK, false);
+      } else { add(hx + 2, ey, 1, eh, INK, false); add(hx + hw - 3, ey, 1, eh, INK, false); }
       if (ph === 'baby' || ph === 'toddler' || ph === 'child') { add(hx + 1, hy + 5, 1, 1, BLUSH, false); add(hx + hw - 2, hy + 5, 1, 1, BLUSH, false); }
       if (ph === 'baby') { add(hx + 3, hy + 5, 2, 1, '#7ec8e3', false); add(hx + 2, hy + 5, 1, 1, '#ffd27a', false); add(hx + 5, hy + 5, 1, 1, '#ffd27a', false); }
+      else if (mood === 'happy') { add(hx + 2, hy + 5, 4, 1, MOUTH, false); add(hx + 3, hy + 6, 2, 1, '#8a3a3a', false); }
+      else if (mood === 'sad') { add(hx + 3, hy + 5, 2, 1, MOUTH, false); add(hx + 2, hy + 6, 1, 1, MOUTH, false); add(hx + 5, hy + 6, 1, 1, MOUTH, false); }
       else add(hx + 3, hy + 5, 2, 1, MOUTH, false);
+      if (mood === 'sad' && ph !== 'baby') add(hx + hw, hy + 1, 1, 2, '#7fd0ff', false); // 一滴汗
+    }
+  }
+  // ---------- 配件（升級解鎖，每種 3 個樣式 v=0,1,2） ----------
+  const acc = (look.acc || []).map(a => typeof a === 'string' ? { k: a, v: 0 } : a);
+  if (acc.length) {
+    const get = k => acc.find(a => a.k === k), GOLD = '#f2c94c', GOLD2 = '#b8891a';
+    const cp = get('cape');
+    if (cp) { // 披風：正面在身後，背面蓋在身上
+      const col = ['#c94f4f', '#8b5fbf', '#3b7ddd'][cp.v] || '#c94f4f', ch = { baby: 4, toddler: 5, child: 7, teen: 8, adult: 9 }[ph], cape = { x: 2, y: 7, w: 12, h: ch, c: col, o: true };
+      if (back) P.push(cape, { x: 3, y: 7, w: 10, h: 1, c: shade(col, 1.2), o: false }); else P.unshift(cape);
+    }
+    const sc = get('scarf');
+    if (sc) { const col = ['#e0574a', '#3b7ddd', '#2fae7f'][sc.v] || '#e0574a'; add(hx, 7, hw, 1, col, false); if (!back) add(hx + hw - 3, 8, 1, 2, col, false); }
+    const bd = get('badge');
+    if (bd && !back) { const col = ['#e0912f', '#3b7ddd', '#2fae7f'][bd.v] || '#e0912f'; add(hx + 1, 9, 2, 2, col, false); add(hx + 1, 9, 1, 1, '#fff3a0', false); }
+    const hat = get('mortar') || get('crown') || get('cap');
+    if (hat && hat.k === 'cap') {
+      if (hat.v === 1) { // 毛帽
+        add(hx, hy - 2, hw, 3, '#e0574a'); add(hx, hy, hw, 1, '#f3e6cf', false); add(hx + 3, hy - 4, 2, 2, '#ffffff');
+      } else if (hat.v === 2) { // 草帽
+        add(hx + 1, hy - 3, hw - 2, 3, '#e8c86a'); add(hx - 2, hy - 1, hw + 4, 1, '#d9b45a'); add(hx + 1, hy - 1, hw - 2, 1, '#c94f4f', false);
+      } else { // 探險帽
+        add(hx, hy - 2, hw, 2, '#3b7ddd'); if (!back) add(side ? (dir === 'left' ? hx - 2 : hx + hw - 1) : hx - 1, hy, side ? 3 : hw + 2, 1, '#2a5aa8', false); add(hx + 3, hy - 2, 2, 1, '#ffffff', false);
+      }
+    }
+    if (hat && hat.k === 'crown') {
+      if (hat.v === 2) { // 花圈
+        add(hx, hy - 1, hw, 1, '#5aa35e'); [[0, '#ff8fb1'], [2, '#ffd27a'], [4, '#ff8fb1'], [6, '#ffffff']].forEach(([dx, c]) => add(hx + dx, hy - 2, 2, 2, c, false));
+      } else {
+        const g = hat.v === 1 ? '#d9dee8' : GOLD, gem = hat.v === 1 ? '#3b7ddd' : '#c94f4f';
+        add(hx + 1, hy - 2, hw - 2, 2, g); add(hx + 1, hy - 3, 1, 1, g, false); add(hx + 3, hy - 4, 2, 2, g, false); add(hx + hw - 2, hy - 3, 1, 1, g, false); add(hx + 3, hy - 1, 2, 1, gem, false);
+      }
+    }
+    if (hat && hat.k === 'mortar') {
+      const c = ['#2a2238', '#2a5aa8', '#a83a3a'][hat.v] || '#2a2238';
+      add(hx, hy - 2, hw, 2, c); add(hx - 2, hy - 4, hw + 4, 2, shade(c, 1.35)); add(hx + 3, hy - 5, 2, 1, GOLD, false); add(hx + hw + 1, hy - 3, 1, 4, GOLD, false); add(hx + hw + 1, hy + 1, 1, 1, GOLD2, false);
+    }
+    const cl = get('clip');
+    if (cl && !hat) {
+      const x0 = hx + hw - 3, y0 = hy - 1;
+      if (cl.v === 1) { add(x0, y0, 1, 1, '#ff6b8a', false); add(x0 + 2, y0, 1, 1, '#ff6b8a', false); add(x0, y0 + 1, 3, 1, '#ff6b8a', false); add(x0 + 1, y0 + 2, 1, 1, '#ff6b8a', false); } // 愛心
+      else if (cl.v === 2) { add(x0 - 1, y0, 2, 2, '#e0574a', false); add(x0 + 2, y0, 2, 2, '#e0574a', false); add(x0 + 1, y0 + 0.5, 1, 1, '#a83a3a', false); } // 蝴蝶結
+      else { add(x0, y0, 2, 2, GOLD); add(x0 + 1, y0 - 1, 1, 1, GOLD, false); } // 星星
     }
   }
   return P;
 }
 
 /* 畫在 ctx 上：cx 中心、by 腳底、u 每格像素 */
-function draw(ctx, cx, by, u, look, age, g, dir = 'down', step = 0, shadow = true) {
+function draw(ctx, cx, by, u, look, age, g, dir = 'down', step = 0, shadow = true, mood = '') {
   const ph = phase(age), Hh = HEIGHT[ph];
-  const P = parts(ph, look, g, dir, step);
+  const P = parts(ph, look, g, dir, step, mood);
   const X = x => Math.round(cx + (x - 8) * u), Y = y => Math.round(by + (y - Hh) * u), S = v => Math.ceil(v * u);
   if (shadow) { ctx.fillStyle = 'rgba(0,0,0,.2)'; ctx.beginPath(); ctx.ellipse(cx, by - u * .3, (ph === 'adult' ? 6 : 5) * u, 1.6 * u, 0, 0, 7); ctx.fill(); }
   ctx.fillStyle = INK;

@@ -49,11 +49,12 @@
 
 <section class="screen" id="game" hidden>
   <header class="hud">
-    <div class="hud-me"><b id="hud-name"></b><span id="hud-lv"></span><div class="xp"><i id="hud-xp"></i></div></div>
+    <div class="hud-me"><b id="hud-name"></b><span id="hud-lv"></span><small id="hud-rank" class="rank"></small><div class="xp"><i id="hud-xp"></i></div></div>
     <div class="hud-stage"><span id="hud-stage"></span><span id="hud-h"></span></div>
+    <div id="hud-bs" class="bsm" hidden><span class="bs-l">血糖</span><b id="bs-v">90</b><div class="bs-bar"><i class="bs-z"></i><i id="bs-dot"></i></div><small id="bs-tip"></small></div>
     <nav class="hud-btns"><button id="b-stats">能力</button><button id="b-book">圖鑑</button><button id="b-menu">選單</button></nav>
   </header>
-  <div id="stage-box">
+  <div id="stage-box"><div id="hud-st" class="hst" hidden></div>
     <canvas id="map"></canvas>
     <div id="dlg" class="win" hidden><span id="dlg-who"></span><p id="dlg-text"></p><span class="more">點一下繼續</span></div>
     <div id="toast" hidden></div>
@@ -66,6 +67,7 @@
 
 <script src="data.js"></script>
 <script src="sprites.js"></script>
+<script src="fx.js"></script>
 <script src="../shared/cloud.js"></script>
 <script src="game.js"></script>
 </body>
