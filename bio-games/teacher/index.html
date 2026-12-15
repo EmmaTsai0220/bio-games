@@ -1,0 +1,154 @@
+<!DOCTYPE html>
+<html lang="zh-Hant-TW">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>生物教學遊戲：老師頁</title>
+<meta name="robots" content="noindex">
+<style>
+  body{margin:0;font-family:"Noto Sans TC",system-ui,sans-serif;background:#f4f6fb;color:#1d2433}
+  header{background:#2f6fed;color:#fff;padding:14px 20px;display:flex;align-items:center;gap:12px}
+  header h1{font-size:20px;margin:0;flex:1}
+  main{max-width:960px;margin:0 auto;padding:20px}
+  .card{background:#fff;border-radius:14px;padding:18px;margin-bottom:16px;box-shadow:0 2px 8px rgba(0,0,0,.06)}
+  .bar{display:flex;flex-wrap:wrap;gap:10px;align-items:end}
+  label{font-size:14px;font-weight:700;display:block;margin-bottom:4px}
+  select,input{font-size:17px;padding:8px 10px;border:2px solid #cfd6e4;border-radius:8px}
+  button{font-size:16px;padding:9px 14px;border-radius:8px;border:0;background:#2f6fed;color:#fff;cursor:pointer}
+  button.ghost{background:#fff;color:#2f6fed;border:2px solid #2f6fed}
+  button.danger{background:#c62828}
+  button.sm{font-size:14px;padding:5px 10px}
+  table{width:100%;border-collapse:collapse;font-size:16px}
+  th,td{padding:8px;border-bottom:1px solid #eef1f6;text-align:left}
+  th{background:#f0f3fa}
+  .muted{color:#5b6475;font-size:14px}
+  #msg{min-height:1.2em;color:#c62828}
+</style>
+</head>
+<body>
+<header><h1>生物教學遊戲：老師頁</h1><span id="me"></span><button class="ghost" id="out" hidden>登出</button></header>
+<main>
+  <div class="card" id="loginCard">
+    <p>請用老師的 Google 帳號登入。只有安全規則裡設定的老師帳號才能看到學生資料。</p>
+    <button id="in">用 Google 登入</button>
+  </div>
+
+  <div id="panel" hidden>
+    <div class="card">
+      <div class="bar">
+        <div><label>學校</label><select id="school"></select></div>
+        <div><label>班級</label><input id="cls" maxlength="3" size="4" inputmode="numeric" placeholder="701"></div>
+        <div><label>遊戲</label><select id="game"></select></div>
+        <button id="load">查詢</button>
+        <button class="ghost" id="csv" disabled>匯出 CSV</button>
+      </div>
+      <p id="msg"></p>
+    </div>
+
+    <div class="card">
+      <h3 style="margin-top:0">學生與成績</h3>
+      <p class="muted">「排行榜分數」是這個遊戲目前上榜的分數；「最後存檔」是學生最近一次同步進度的時間。</p>
+      <table><thead><tr><th>座號</th><th>姓氏</th><th>排行榜分數</th><th>最後存檔</th><th></th></tr></thead><tbody id="rows"><tr><td colspan="5" class="muted">請先選擇班級並按查詢</td></tr></tbody></table>
+    </div>
+
+    <div class="card">
+      <h3 style="margin-top:0">管理</h3>
+      <div class="bar">
+        <button class="ghost" id="resetBoard">重置本班此遊戲排行榜</button>
+        <button class="danger" id="wipe">刪除本班所有資料（學年結束用）</button>
+      </div>
+      <p class="muted">重置排行榜只會清掉分數，學生的遊戲進度保留。刪除本班所有資料會清掉這個班所有學生的登入、進度與分數，無法復原。</p>
+    </div>
+  </div>
+</main>
+
+<script src="../shared/cloud.js"></script>
+<script type="module">
+const C = window.BioCloud.config;
+const GAMES = [['neuro', '神經遊樂園', true], ['clinic', '診療室', true], ['growth', '成長人生', false]];
+const [A, U, F] = await Promise.all(['app', 'auth', 'firestore'].map(m => import(C.sdk + 'firebase-' + m + '.js')));
+const app = A.initializeApp(C.firebase, 'teacher');
+const auth = U.getAuth(app), db = F.getFirestore(app);
+const $ = s => document.querySelector(s);
+const msg = t => { $('#msg').textContent = t || ''; };
+const fmt = ms => ms ? new Date(ms).toLocaleString('zh-TW', { hour12: false }) : '—';
+let last = null;
+
+$('#school').innerHTML = C.schools.map(s => `<option value="${s.id}">${s.name}</option>`).join('');
+$('#game').innerHTML = GAMES.map(g => `<option value="${g[0]}">${g[1]}</option>`).join('');
+
+$('#in').onclick = () => U.signInWithPopup(auth, new U.GoogleAuthProvider()).catch(e => alert('登入失敗：' + e.message));
+$('#out').onclick = () => U.signOut(auth);
+U.onAuthStateChanged(auth, u => {
+  const ok = u && !u.isAnonymous;
+  $('#loginCard').hidden = ok; $('#panel').hidden = !ok; $('#out').hidden = !ok;
+  $('#me').textContent = ok ? u.email : '';
+});
+
+function sel() {
+  const cls = $('#cls').value.trim();
+  if (!/^[1-9]\d{2}$/.test(cls)) { msg('班級請輸入三位數字，例如 701'); return null; }
+  return { school: $('#school').value, cls, game: $('#game').value };
+}
+
+async function load() {
+  const s = sel(); if (!s) return; msg('查詢中…');
+  try {
+    const st = await F.getDocs(F.query(F.collection(db, 'students'), F.where('school', '==', s.school), F.where('cls', '==', s.cls)));
+    const sc = await F.getDocs(F.query(F.collection(db, 'scores'), F.where('game', '==', s.game), F.where('school', '==', s.school), F.where('cls', '==', s.cls)));
+    const scores = {}; sc.forEach(d => scores[d.data().sid] = d.data());
+    const rows = [];
+    for (const d of st.docs) {
+      const x = d.data(); let saveAt = 0;
+      const sv = await F.getDoc(F.doc(db, 'students', d.id, 'saves', s.game));
+      if (sv.exists()) saveAt = sv.data().clientAt || 0;
+      rows.push({ sid: d.id, seat: x.seat, surname: x.surname, score: scores[d.id] ? scores[d.id].score : null, saveAt });
+    }
+    rows.sort((a, b) => a.seat - b.seat);
+    last = { ...s, rows };
+    $('#rows').innerHTML = rows.length ? rows.map(r => `<tr><td>${r.seat}</td><td>${r.surname}</td><td>${r.score ?? '—'}</td><td>${fmt(r.saveAt)}</td>
+      <td>${r.score != null ? `<button class="sm ghost" data-del="${r.sid}">刪除分數</button>` : ''}</td></tr>`).join('')
+      : '<tr><td colspan="5" class="muted">這個班還沒有學生登入</td></tr>';
+    $('#csv').disabled = !rows.length; msg('');
+  } catch (e) { msg('查詢失敗：' + (e.code === 'permission-denied' ? '這個帳號沒有老師權限，請確認安全規則裡的老師信箱。' : e.message)); }
+}
+$('#load').onclick = load;
+
+$('#rows').onclick = async e => {
+  const sid = e.target.dataset.del; if (!sid || !last) return;
+  if (!confirm('確定刪除這位同學在排行榜上的分數？')) return;
+  await F.deleteDoc(F.doc(db, 'scores', last.game + '__' + sid)); load();
+};
+
+$('#csv').onclick = () => {
+  if (!last) return;
+  const g = GAMES.find(x => x[0] === last.game)[1];
+  const lines = [['班級', '座號', '姓氏', g + '排行榜分數', '最後存檔'], ...last.rows.map(r => [last.cls, r.seat, r.surname, r.score ?? '', fmt(r.saveAt)])];
+  const blob = new Blob(['﻿' + lines.map(l => l.join(',')).join('\n')], { type: 'text/csv' });
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = `${last.cls}_${g}.csv`; a.click();
+};
+
+$('#resetBoard').onclick = async () => {
+  const s = sel(); if (!s) return;
+  if (!confirm(`確定重置 ${s.cls} 班「${$('#game').selectedOptions[0].text}」的排行榜？學生進度會保留。`)) return;
+  const sc = await F.getDocs(F.query(F.collection(db, 'scores'), F.where('game', '==', s.game), F.where('school', '==', s.school), F.where('cls', '==', s.cls)));
+  await Promise.all(sc.docs.map(d => F.deleteDoc(d.ref))); msg(`已清除 ${sc.size} 筆分數`); load();
+};
+
+$('#wipe').onclick = async () => {
+  const s = sel(); if (!s) return;
+  if (prompt(`這會刪除 ${s.cls} 班所有學生的登入、進度與分數，無法復原。\n確定要刪除請輸入班級 ${s.cls}`) !== s.cls) return;
+  msg('刪除中…');
+  const st = await F.getDocs(F.query(F.collection(db, 'students'), F.where('school', '==', s.school), F.where('cls', '==', s.cls)));
+  const sc = await F.getDocs(F.query(F.collection(db, 'scores'), F.where('school', '==', s.school), F.where('cls', '==', s.cls)));
+  for (const d of sc.docs) await F.deleteDoc(d.ref);
+  for (const d of st.docs) {
+    const sv = await F.getDocs(F.collection(db, 'students', d.id, 'saves'));
+    for (const x of sv.docs) await F.deleteDoc(x.ref);
+    await F.deleteDoc(d.ref);
+  }
+  msg(`已刪除 ${st.size} 位學生的資料`); load();
+};
+</script>
+</body>
+</html>
