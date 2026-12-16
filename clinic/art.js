@@ -109,7 +109,7 @@
 
   /* 首頁插圖：診間 */
   function hero() {
-    return '<svg viewBox="0 0 640 300" preserveAspectRatio="xMidYMid slice" class="hero-art" role="img" aria-label="診間插圖">' +
+    return '<svg viewBox="0 0 640 300" preserveAspectRatio="xMidYMid meet" class="hero-art" role="img" aria-label="診間插圖">' +
       '<defs><linearGradient id="hw" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#dff3ee"/><stop offset="1" stop-color="#c8e8e1"/></linearGradient>' +
       '<linearGradient id="hd" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffffff"/><stop offset="1" stop-color="#e9f1ef"/></linearGradient></defs>' +
       '<rect width="640" height="300" fill="url(#hw)"/>' +

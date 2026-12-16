@@ -29,7 +29,7 @@
   <form class="win create" id="create-form">
     <h2 class="q">建立你的角色</h2>
     <div class="c-grid">
-      <canvas id="pv" width="200" height="180" aria-label="角色預覽"></canvas>
+      <canvas id="pv" width="220" height="300" aria-label="角色預覽"></canvas>
       <div class="c-fields">
         <label class="lab" for="c-name">名字</label>
         <input id="c-name" maxlength="8" autocomplete="off" placeholder="最多 8 個字">
@@ -49,14 +49,15 @@
 
 <section class="screen" id="game" hidden>
   <header class="hud">
-    <div class="hud-me"><b id="hud-name"></b><span id="hud-lv"></span><small id="hud-rank" class="rank"></small><div class="xp"><i id="hud-xp"></i></div></div>
+    <div class="hud-me"><b id="hud-name"></b><span id="hud-lv"></span><small id="hud-rank" class="rank"></small><span id="hud-hp" class="hearts" aria-label="體力"></span><div class="xp"><i id="hud-xp"></i></div></div>
     <div class="hud-stage"><span id="hud-stage"></span><span id="hud-h"></span></div>
     <div id="hud-bs" class="bsm" hidden><span class="bs-l">血糖</span><b id="bs-v">90</b><div class="bs-bar"><i class="bs-z"></i><i id="bs-dot"></i></div><small id="bs-tip"></small></div>
-    <nav class="hud-btns"><button id="b-stats">能力</button><button id="b-book">圖鑑</button><button id="b-menu">選單</button></nav>
+    <nav class="hud-btns"><button id="b-stats">能力</button><button id="b-wb">錯題本</button><button id="b-book">圖鑑</button><button id="b-menu">選單</button></nav>
   </header>
   <div id="stage-box"><div id="hud-st" class="hst" hidden></div>
     <canvas id="map"></canvas>
     <div id="dlg" class="win" hidden><span id="dlg-who"></span><p id="dlg-text"></p><span class="more">點一下繼續</span></div>
+    <div id="todo" class="todo" hidden></div>
     <div id="toast" hidden></div>
   </div>
 </section>

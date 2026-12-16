@@ -816,7 +816,7 @@ const ZONES = [
  { id: 'z1', name: '摩天輪廣場', sub: '認識受器、動器、神經元和腦', col: 'var(--c1)', colHex: '#3ee8ff', intro: ['受器接受刺激，動器產生反應', '神經元是傳遞訊息的基本單位', '腦和脊髓是中樞，各有分工'], games: [
   { id: 'g1', name: '受器打地鼠', desc: '分辨受器和動器', steps: [
     { t: 'info', title: '刺激與反應', pts: ['環境的變化就是<em>刺激</em>，生物接受刺激後會產生<em>反應</em>，中間要經過受器、神經系統和動器。', '<em>受器</em>：接受環境的刺激，多分布在眼、耳、鼻、舌、皮膚等感覺器官。', '<em>神經系統</em>：把受器傳來的訊息傳導與整合，再發出命令。', '<em>動器</em>：產生反應，分成兩類：<em>肌肉</em>（產生動作）和<em>腺體</em>（產生分泌物，例如汗腺分泌汗液）。'], hl: [[0, 4], [1], [2], [3, 4]] },
-    { t: 'whack', n: 14, life: 1700, rec: ['眼睛（接收光線）', '耳朵（接收聲音）', '鼻腔（接收氣味）', '舌頭（接收味道）', '皮膚（感受觸碰）', '皮膚（感受冷熱）'], eff: ['手部肌肉', '腿部肌肉', '頸部肌肉', '汗腺', '唾液腺', '口部及喉部肌肉'] },
+    { t: 'whack', n: 14, life: 1700, rec: ['眼睛（接收光線）', '耳朵（接收聲音）', '鼻腔（接收氣味）', '舌頭（接收味道）', '皮膚（感受觸碰）', '皮膚（感受冷熱）'], eff: ['手部肌肉', '腿部肌肉', '頸部肌肉', '汗腺', '唾腺', '口部及喉部肌肉'] },
     { t: 'swipe', qs: [
       { q: '動器可以分成哪兩類？', o: ['肌肉和腺體', '受器和神經', '大腦和脊髓', '皮膚和眼睛'], why: '肌肉收縮產生動作；腺體產生分泌物，例如汗腺分泌汗液。' },
       { q: '聽到朋友呼喚而轉頭尋找聲音。下列哪一個是「刺激」？', o: ['朋友呼喚的聲音', '頸部肌肉收縮', '轉頭的動作', '耳朵裡的聽覺受器'], why: '刺激是環境的變化（光線、聲音、氣味等）；耳內聽覺受器接受刺激，頸部肌肉是動器，轉頭是反應。' },
@@ -900,7 +900,7 @@ const ZONES = [
   ]},
   { id: 'g8', name: '進階軌道', desc: '眨眼、流口水、打桌球', steps: [
     ...eventSteps({ evt: '有小蟲突然飛近眼睛，不自覺眨了一下眼', type: '反射作用', center: '腦幹', path: ['受器', '感覺神經元', '腦幹', '運動神經元', '動器'], whyType: '異物接近而不經意眨眼，是反射作用。', whyCenter: '眨眼的反射中樞在腦幹，不是脊髓。', whyPath: '眼睛受器 → 感覺神經元 → 腦幹 → 運動神經元 → 眼皮肌肉。' }),
-    ...eventSteps({ evt: '嘗到美食，嘴裡不自覺分泌唾液', type: '反射作用', center: '腦幹', path: ['受器', '感覺神經元', '腦幹', '運動神經元', '動器'], whyType: '不自覺分泌唾液是反射作用。', whyCenter: '唾液分泌的反射中樞在腦幹。', whyPath: '舌頭味覺受器 → 感覺神經元 → 腦幹 → 運動神經元 → 唾液腺（腺體也是動器）。' }),
+    ...eventSteps({ evt: '嘗到美食，嘴裡不自覺分泌唾液', type: '反射作用', center: '腦幹', path: ['受器', '感覺神經元', '腦幹', '運動神經元', '動器'], whyType: '不自覺分泌唾液是反射作用。', whyCenter: '唾液分泌的反射中樞在腦幹。', whyPath: '舌頭味覺受器 → 感覺神經元 → 腦幹 → 運動神經元 → 唾腺（腺體也是動器）。' }),
     ...eventSteps({ evt: '打桌球時，眼睛盯著球，揮拍把球打回去', type: '意識行為', center: '大腦', path: ['受器', '感覺神經元', '大腦', '脊髓', '運動神經元', '動器'], whyType: '要判斷球的方向再揮拍，是意識行為。', whyCenter: '由大腦判斷並發出命令。', whyPath: '眼內受器 → 感覺神經元 → 大腦 → 脊髓 → 運動神經元 → 手部肌肉。大腦的命令要經過脊髓才傳到手（課本圖 4-9）。', hint: '手的動作，大腦的命令要先往下傳到哪裡？' })
   ]},
   { id: 'g9', name: '極速軌道', desc: '燙到之後、聽槍聲起跑', steps: [
@@ -1079,8 +1079,7 @@ function hub(moveFrom) {
   if (CLOUD) {
     const rk = el('button', 'shopbtn', '排行榜'); rk.onclick = () => CLOUD.showBoard({ title: '神經遊樂園排行榜', note: '比的是星星總數（每關取最好的一次），同分先達成的排前面。', unit: '★' });
     top.querySelector('.shopbtn').before(rk);
-    const bd = CLOUD.badge([KEY]); bd.style.cssText += ';position:absolute;right:12px;top:100%;margin-top:4px;color:#fff';
-    top.appendChild(bd);
+    top.appendChild(CLOUD.badge([KEY]));
   }
   top.querySelector('.me').onclick = () => shop('look');
   let taps = 0; top.querySelector('h1').addEventListener('click', () => { if (++taps >= 5) { P.all = !P.all; save(); hub(); } });
@@ -1166,7 +1165,7 @@ function enter(g) {
 }
 
 function welcome() {
-  const w = el('main', 'wrap stage'); app.appendChild(w);
+  const w = el('main', 'wrap stage lvl-stage'); app.appendChild(w);
   const c = el('div', 'card res');
   c.innerHTML = `<h2 style="font-size:32px;font-weight:900;color:var(--c1)">歡迎來到神經遊樂園！</h2><p>我是「小訊」，一顆在神經裡奔跑的訊號。<br>先幫我挑一個顏色，我們一起闖關吧！</p>`;
   const pv = el('div', 'pv', avatarSVG({ color: AV_COLORS[0][1] }, 140)); c.appendChild(pv);
@@ -1179,7 +1178,7 @@ function welcome() {
 
 function shop(tab) {
   leave(); document.documentElement.style.setProperty('--z', 'var(--c3)');
-  app.innerHTML = '';
+  app.innerHTML = ''; window.scrollTo(0, 0);
   const bar = el('div', 'bar'); const back = el('button', 'back', '← 地圖'); back.onclick = () => hub();
   const coin = el('span', 'coin', `<i class="cn"></i><b>${P.coins}</b>`);
   bar.append(back, el('h3', '', '小訊商店'), coin);
@@ -1292,7 +1291,7 @@ function play(g, retry) {
   const hb = el('div', 'hearts');
   const me = el('div', 'barme');
   bar.append(back, el('h3', '', g.name), me, hb, el('div', 'prog', '<i></i>'));
-  const w = el('main', 'wrap stage'); app.append(bar, w);
+  const w = el('main', 'wrap stage lvl-stage'); app.append(bar, w);
   const steps = g.steps; let got = 0, tot = 0, earn = 0, hearts = 3, dead = false; const miss = [];
   // 重來時跳過一開始的重點卡，直接從第一個遊戲開始
   let i = retry ? Math.max(0, steps.findIndex(x => x.t !== 'info')) : 0;

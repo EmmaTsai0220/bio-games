@@ -264,11 +264,15 @@ table.small{font-size:14px}
 .legend{display:flex;flex-wrap:wrap;gap:4px 12px;align-items:center;font-size:14px;margin:-6px 0 8px}
 .legend i{display:inline-block;width:14px;height:14px;border-radius:50%;margin-right:-6px}
 .gpz{display:grid;grid-template-columns:minmax(0,260px) minmax(0,1fr);gap:20px;align-items:center}
-.body{width:100%;max-height:min(66vh,520px);overflow:visible}
-.spot circle{fill:rgba(255,255,255,.55);stroke:#1f3cff;stroke-width:5;cursor:pointer}
-.spot:hover circle{fill:#ffd27a}
-.spot.done circle{fill:var(--endo)}
-.spot text{font-size:23px;font-weight:900;fill:var(--ink);paint-order:stroke;stroke:#fff;stroke-width:7px}
+.body{width:100%;max-height:min(68vh,600px);overflow:visible}
+.spot{cursor:pointer}
+.spot .ld{fill:none;stroke:#4a4060;stroke-width:4;stroke-dasharray:2 0}
+.spot .dot{fill:#fff;stroke:#2a2238;stroke-width:5}
+.spot .lb{fill:#fff;stroke:#2a2238;stroke-width:5}
+.spot text{font-weight:900;fill:#8a8296}
+.spot:hover .lb{fill:#fff1dc}.spot:hover .ld{stroke:var(--coral)}
+.spot.done .lb{fill:var(--endo);stroke:#8a5a10}.spot.done text{fill:#fff}.spot.done .dot{fill:var(--endo)}
+.spot.sel .lb{fill:#ffd27a}
 .gside p{margin:0 0 10px}
 .gchip{display:inline-block;margin-bottom:10px;padding:8px 18px;background:var(--endo);color:#fff;border:3px solid var(--ink);border-radius:6px;font-size:22px;font-weight:900;box-shadow:0 3px 0 var(--ink)}
 .gchip.ok{background:var(--ok)}
@@ -530,3 +534,98 @@ table.small{font-size:14px}
 .wrow .pill{min-height:40px;font-size:14px;padding:2px 10px}
 .wrow.locked{color:#9a92a6}.wrow.locked span{font-size:14px}
 @media(max-width:600px){.ward{grid-template-columns:1fr;justify-items:center}.apick{grid-template-columns:1fr 1fr 1fr;gap:6px}.acard canvas{width:84px;height:105px}}
+
+.gpz:has(.body){grid-template-columns:minmax(0,2.3fr) minmax(0,1fr)}
+@media(max-width:700px){.gpz:has(.body){grid-template-columns:1fr}}
+.adj{display:grid;gap:8px;margin-bottom:10px}
+.arow{display:grid;grid-template-columns:120px 1fr;gap:8px;align-items:center}
+.arow span{font-weight:900;font-size:16px}
+.aops{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+.aops .pill{font-size:14px;padding:6px 8px}
+@media (max-width:640px){.arow{grid-template-columns:1fr}}
+.arow span small{display:block;font-size:12px;font-weight:700;color:#7a5a8a}
+.arow{grid-template-columns:130px 1fr}
+.ttag{font-weight:900;color:#999}
+.ttag.on{color:#c0532a}
+/* 體力、食物、錯題本 */
+.hearts{display:inline-flex;gap:2px;margin-left:6px;vertical-align:middle}
+.hearts i{width:14px;height:13px;display:inline-block;background:#5a4a5e;clip-path:path('M7 13 L1 7 A3.4 3.4 0 0 1 7 2.2 A3.4 3.4 0 0 1 13 7 Z')}
+.hearts i.on{background:#ff5a6e}
+.hearts.hurt{animation:hurt .5s}
+@keyframes hurt{0%,100%{transform:none}25%{transform:translateX(-3px)}75%{transform:translateX(3px)}}
+.food-ic{font-size:64px;text-align:center;line-height:1.1;animation:okPulse .6s}
+.fflow{display:flex;flex-wrap:wrap;justify-content:center;align-items:center;gap:6px;margin:10px 0}
+.fflow span{background:#fff;border:3px solid var(--ink);border-radius:8px;padding:6px 10px;font-weight:900;font-size:16px;text-align:center}
+.fflow span.up{background:#ffe1e5;color:#c22d43}
+.fflow b{font-size:20px}
+.hpbig{display:flex;justify-content:center;gap:6px;margin:8px 0 12px}
+.hpbig i{width:28px;height:26px;display:inline-block;background:#d9cfd6;clip-path:path('M14 26 L2 14 A6.8 6.8 0 0 1 14 4.4 A6.8 6.8 0 0 1 26 14 Z')}
+.hpbig i.on{background:#ff5a6e}
+.wbsum{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:6px 0 12px}
+.wbsum div{background:#fff;border:3px solid var(--ink);border-radius:8px;text-align:center;padding:6px}
+.wbsum strong{display:block;font-size:26px}
+.wbsum small{font-size:14px;font-weight:700}
+.wbl{display:grid;gap:10px}
+.wbe{background:#fff;border:3px solid var(--ink);border-radius:8px;padding:10px 14px}
+.wbe.ok{border-color:#2fae7f}
+.wbe h3{font-size:18px;margin:4px 0 6px}
+.wbe .wba{font-size:16px;margin:0 0 4px}
+.wbe .wba b{color:#c0532a}
+.wbe .muted{font-size:15px;margin:0}
+.wbs{float:right;color:#c0532a}
+.wbe.ok .wbs{color:#2fae7f}
+.battle-rev .skill.right{outline:4px solid #2fae7f}
+.battle-rev .skill.wrong{outline:4px solid #d9484a}
+.battle-rev .skill[data-n]:not([data-n=""])::after{content:attr(data-n);position:absolute;top:-8px;right:-8px;background:var(--ink);color:#fff;border-radius:50%;width:20px;height:20px;font-size:13px;line-height:20px;text-align:center}
+.battle-rev .skill{position:relative}
+.q.ctr{text-align:center}
+.hearts i{width:16px;height:15px;clip-path:path('M8 15 L1.2 8 A3.9 3.9 0 0 1 8 2.5 A3.9 3.9 0 0 1 14.8 8 Z')}
+@media(max-width:900px){.hud-me{flex:1}.hud-stage{order:3;flex-basis:100%;font-size:14px}}
+
+/* ===== 排版調整（2026-12-15，Emma 確認；胸腔動畫與呼吸關不動） ===== */
+/* G1 平板直放：房間靠上，對話框和「這一站還有幾件事」放在房間下方的空白處，不蓋住房間 */
+.todo{display:none}
+@media (orientation:portrait){
+  #map{top:12px;transform:translateX(-50%)}
+  .todo{display:block;position:absolute;left:50%;transform:translateX(-50%);width:min(820px,calc(100% - 20px));padding:12px 18px;background:rgba(255,248,236,.08);border:2px dashed rgba(255,248,236,.35);border-radius:8px;color:var(--paper);font-size:19px;font-weight:700;text-align:center}
+  .todo[hidden]{display:none}
+  .todo b{color:#ffd27a;font-size:22px}
+  .todo i{display:inline-block;min-width:1.4em;padding:0 4px;border-radius:4px;font-style:normal;font-weight:900;color:#fff}
+  .todo i.bang{background:var(--coral)}.todo i.q{background:var(--neuro)}
+  #dlg-text{font-size:21px}
+  .more{font-size:15px}
+}
+.more{font-size:14px}
+
+/* G2 建立角色：預覽放大，上面是目前的造型，下面小圖是長大的樣子 */
+.c-grid{grid-template-columns:220px minmax(0,1fr)}
+#pv{width:220px;height:300px}
+@media(max-width:600px){.c-grid{grid-template-columns:1fr}#pv{margin:0 auto;display:block}}
+
+/* G3 小遊戲卡片：卡片內的小字放大到至少 15～16px，平板上不用湊近看 */
+#ov-card{font-size:17px}
+#ov-card .muted{font-size:16px}
+#ov-card .kicker{font-size:15px}
+#ov-card .chip{font-size:16px}
+#ov-card table.small{font-size:16px}
+#ov-card .skill small{font-size:15px}
+#ov-card .dex-sys{font-size:15px}
+#ov-card .bowl small{font-size:15px}
+#ov-card .facts span{font-size:16px}
+#ov-card .legend{font-size:16px}
+#ov-card .ghl{font-size:16px}
+#ov-card .ly span,#ov-card .ly em,#ov-card .lx,#ov-card .gz span{font-size:14px}
+#ov-card .stat{font-size:17px}
+#ov-card .whand>span{font-size:16px}
+#ov-card .wpick button{font-size:16px}
+#ov-card .tani small{font-size:15px}
+#ov-card .wrow .pill,#ov-card .wrow.locked span{font-size:16px}
+#ov-card .aops .pill{font-size:16px}
+#ov-card .arow span small{font-size:14px}
+
+/* A1、A2 共用登入視窗換成成長人生的像素視窗風格；登入存檔按鈕放大 */
+:root{--bc-scrim:rgba(26,20,36,.72);--bc-bg:var(--paper);--bc-ink:var(--ink);--bc-sub:var(--ink2);--bc-title:var(--ink);--bc-line:var(--ink);--bc-input:#fff;--bc-radius:8px;--bc-border:4px solid var(--ink);--bc-shadow:0 6px 0 #1a1424;--bc-accent:var(--coral);--bc-accent-ink:#fff;--bc-err:var(--no);--bc-me:#ffe9b8}
+.bc-card h2{font-weight:900}
+.bc-chip{border-radius:6px!important;color:var(--paper)}
+#hud-name{white-space:nowrap}
+@media(max-width:900px){.hud-me{gap:6px;min-width:0}.hud-me .rank{display:none}.hud .xp{width:56px}.hud-btns button{min-width:48px;padding:4px 8px}}

@@ -426,3 +426,64 @@ button.primary:not(:disabled):hover { filter: brightness(1.05); }
   .wizard.has-map .actions { justify-content: flex-start; }
 }
 .og-neuro, .og-endo { margin-top: 6px; } .path-box { margin: 4px 0; }
+
+/* ===== 排版調整（2026-12-15，Emma 確認） ===== */
+/* C1 首頁：插圖完整顯示；已登入時顯示醫師名字；模式卡片放大填滿畫面 */
+.doc-who { margin: 14px 0 0; font-size: 18px; color: var(--teal-d); }
+#app:has(> .hero) { display: flex; flex-direction: column; min-height: calc(100dvh - 58px); }
+#app:has(> .hero) > .grid2 { flex: 1; align-content: stretch; }
+#app:has(> .hero) .mode { min-height: 180px; align-items: center; padding: 22px 26px; }
+#app:has(> .hero) .mode b { font-size: 28px; }
+#app:has(> .hero) .mode .ico { width: 84px; height: 84px; }
+#app:has(> .hero) .mode .ico svg { width: 60px; height: 60px; }
+
+/* C2 主訴、問診：診間版面，左邊病人放大，右邊對話與題目，畫面填滿 */
+.exam { display: grid; gap: 14px; grid-template-columns: minmax(0, 1fr) minmax(0, 2fr); margin-top: 10px; min-height: calc(100dvh - 200px); }
+.exam > .card { margin: 0; }
+.exam-pt { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px; text-align: center; }
+.avatar.xl { width: min(220px, 80%); height: auto; aspect-ratio: 1; border-width: 5px; }
+.exam-pt .who { font-size: 22px; font-weight: 700; color: var(--teal-d); }
+.exam-pt .bubble { text-align: left; margin-top: 8px; font-size: 19px; }
+.exam-pt .bubble::before { display: none; }
+.exam-main { display: flex; flex-direction: column; }
+.exam-main > .actions { margin-top: auto; padding-top: 16px; }
+.exam-main .lead { font-size: 20px; }
+
+/* C5 問診：每題格子一樣大，問過的答案在原格子展開，其他題目不移動 */
+.qgrid { grid-auto-rows: 1fr; }
+.qgrid .q { min-height: 108px; margin: 6px 0; }
+
+/* C3 讀圖小題：答完只留下「你選的」和「正確答案」，去下診斷固定在卡片底部 */
+#quiz button.gone { display: none; }
+#quiz button.mine { border-color: var(--bad); }
+.quiz-card { display: flex; flex-direction: column; }
+.quiz-card > .actions { margin-top: auto; position: sticky; bottom: 0; background: var(--paper); padding: 10px 0 4px; }
+
+/* C4 解說頁：左右兩塊一樣高，「下一位病人」放在說明下方正中、做大一點 */
+.split.explain-split { align-items: stretch; }
+.split.explain-split > .rx { display: flex; flex-direction: column; }
+.rx .next-row { margin-top: auto; padding-top: 16px; justify-content: center; }
+.primary.big { font-size: 22px; padding: 14px 40px; }
+
+/* C6 平板直放：上下排列、字放大一級 */
+@media (orientation: portrait) and (min-width: 700px) {
+  body { font-size: 20px; }
+  .steps span { font-size: 17px; }
+  .pstrip .who, .pstrip .say { font-size: 18px; }
+  .exam { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto 1fr; min-height: calc(100dvh - 210px); }
+  .exam-pt { flex-direction: row; text-align: left; justify-content: flex-start; padding-top: 34px; }
+  .avatar.xl { width: 150px; flex: none; }
+  .exam-say { flex: 1; }
+  .qgrid .q { min-height: 120px; }
+}
+
+/* A1、A2 共用登入視窗換成診療室的病歷紙配色；登入存檔按鈕和其他按鈕一樣大 */
+:root {
+  --bc-bg: var(--paper); --bc-ink: var(--ink); --bc-sub: var(--muted); --bc-title: var(--teal-d);
+  --bc-line: var(--line); --bc-input: #fff; --bc-radius: 18px; --bc-border: 2px solid #9cc9c1;
+  --bc-accent: var(--teal); --bc-accent-ink: #fff; --bc-err: var(--bad); --bc-me: var(--warn-bg);
+  --bc-font: "Noto Sans TC", "PingFang TC", "Microsoft JhengHei", system-ui, sans-serif;
+}
+.bc-card h2 { font-family: var(--head); font-weight: 400; }
+.home-actions .bc-badge { color: var(--teal-d); }
+.home-actions .bc-chip { min-height: 52px; padding: 8px 20px; font-size: 17px; border-color: #9cc9c1; background: #fff; box-shadow: 0 4px 0 #9cc9c1; border-radius: 14px; }

@@ -170,22 +170,27 @@
   }
 
   /* ---------- 介面（登入視窗、排行榜視窗） ---------- */
-  var CSS = '.bc-ov{position:fixed;inset:0;background:rgba(10,15,30,.55);display:flex;align-items:center;justify-content:center;z-index:99999;font-family:"Noto Sans TC",system-ui,sans-serif;padding:16px}' +
-    '.bc-card{background:#fff;color:#1d2433;border-radius:18px;padding:24px;width:min(420px,100%);max-height:90vh;overflow:auto;box-shadow:0 12px 40px rgba(0,0,0,.25)}' +
-    '.bc-card h2{margin:0 0 6px;font-size:22px}.bc-card p{margin:0 0 14px;color:#5b6475;font-size:15px;line-height:1.5}' +
+  // 顏色與字型用 CSS 變數，各遊戲在自己的 style.css 設定 --bc-* 就能換成遊戲風格（沒設定時是白底藍按鈕）
+  var CSS = '.bc-ov{position:fixed;inset:0;background:var(--bc-scrim,rgba(10,15,30,.55));display:flex;align-items:center;justify-content:center;z-index:99999;font-family:var(--bc-font,"Noto Sans TC",system-ui,sans-serif);padding:16px}' +
+    '.bc-card{background:var(--bc-bg,#fff);color:var(--bc-ink,#1d2433);border:var(--bc-border,0);border-radius:var(--bc-radius,18px);padding:24px;width:min(420px,100%);max-height:90vh;overflow:auto;box-shadow:var(--bc-shadow,0 12px 40px rgba(0,0,0,.25))}' +
+    '.bc-card h2{margin:0 0 6px;font-size:22px;color:var(--bc-title,inherit)}.bc-card p{margin:0 0 14px;color:var(--bc-sub,#5b6475);font-size:15px;line-height:1.5}' +
     '.bc-card label{display:block;font-size:15px;font-weight:700;margin:12px 0 6px}' +
-    '.bc-card input,.bc-card select{width:100%;box-sizing:border-box;font-size:20px;padding:10px 12px;border:2px solid #cfd6e4;border-radius:10px;background:#fff;color:inherit}' +
+    '.bc-card input,.bc-card select{width:100%;box-sizing:border-box;font-size:20px;padding:10px 12px;border:2px solid var(--bc-line,#cfd6e4);border-radius:calc(var(--bc-radius,18px) * .55);background:var(--bc-input,#fff);color:inherit}' +
+    '.bc-card input::placeholder{color:var(--bc-sub,#8a93a5);opacity:.7}' +
     '.bc-row{display:flex;gap:10px}.bc-row>div{flex:1}' +
-    '.bc-btn{display:block;width:100%;margin-top:18px;font-size:19px;font-weight:700;padding:13px;border:0;border-radius:12px;background:#2f6fed;color:#fff;cursor:pointer}' +
-    '.bc-btn:disabled{opacity:.6}.bc-ghost{background:none;color:#5b6475;font-weight:500;margin-top:8px;font-size:16px}' +
-    '.bc-err{color:#c62828;font-size:15px;margin-top:10px;min-height:1em}' +
-    '.bc-tabs{display:flex;gap:8px;margin:10px 0}.bc-tabs button{flex:1;font-size:16px;padding:9px;border-radius:10px;border:2px solid #cfd6e4;background:#fff;color:#1d2433;cursor:pointer}' +
-    '.bc-tabs button.on{background:#2f6fed;border-color:#2f6fed;color:#fff}' +
-    '.bc-list{list-style:none;margin:0;padding:0}.bc-list li{display:flex;align-items:center;gap:10px;padding:9px 6px;border-bottom:1px solid #eef1f6;font-size:17px}' +
-    '.bc-list li.me{background:#fff6d6;border-radius:8px;font-weight:700}.bc-rk{width:2.2em;text-align:center;font-weight:900;color:#2f6fed}' +
-    '.bc-nm{flex:1}.bc-sc{font-weight:900}';
+    '.bc-btn{display:block;width:100%;margin-top:18px;font:inherit;font-size:19px;font-weight:700;padding:13px;border:0;border-radius:calc(var(--bc-radius,18px) * .66);background:var(--bc-btn-bg,var(--bc-accent,#2f6fed));color:var(--bc-accent-ink,#fff);cursor:pointer}' +
+    '.bc-btn:disabled{opacity:.6}.bc-ghost{background:none;color:var(--bc-sub,#5b6475);font-weight:500;margin-top:8px;font-size:16px}' +
+    '.bc-err{color:var(--bc-err,#c62828);font-size:15px;margin-top:10px;min-height:1em}' +
+    '.bc-tabs{display:flex;gap:8px;margin:10px 0}.bc-tabs button{flex:1;font:inherit;font-size:16px;padding:9px;border-radius:10px;border:2px solid var(--bc-line,#cfd6e4);background:var(--bc-input,#fff);color:inherit;cursor:pointer}' +
+    '.bc-tabs button.on{background:var(--bc-accent,#2f6fed);border-color:var(--bc-accent,#2f6fed);color:var(--bc-accent-ink,#fff)}' +
+    '.bc-list{list-style:none;margin:0;padding:0}.bc-list li{display:flex;align-items:center;gap:10px;padding:9px 6px;border-bottom:1px solid var(--bc-line,#eef1f6);font-size:17px}' +
+    '.bc-list li.me{background:var(--bc-me,#fff6d6);border-radius:8px;font-weight:700}.bc-rk{width:2.2em;text-align:center;font-weight:900;color:var(--bc-accent,#2f6fed)}' +
+    '.bc-nm{flex:1}.bc-sc{font-weight:900}' +
+    '.bc-badge{display:inline-flex;align-items:center;gap:8px;font-size:15px;font-weight:700}' +
+    '.bc-chip{font:inherit;font-size:16px;font-weight:700;line-height:1.2;white-space:nowrap;min-height:44px;padding:8px 16px;border-radius:999px;border:2px solid currentColor;background:transparent;color:inherit;cursor:pointer}';
+  function addCSS() { if (!document.getElementById('bc-css')) { var st = document.createElement('style'); st.id = 'bc-css'; st.textContent = CSS; document.head.appendChild(st); } }
   function overlay(html) {
-    if (!document.getElementById('bc-css')) { var st = document.createElement('style'); st.id = 'bc-css'; st.textContent = CSS; document.head.appendChild(st); }
+    addCSS();
     var ov = document.createElement('div'); ov.className = 'bc-ov'; ov.innerHTML = '<div class="bc-card">' + html + '</div>';
     document.body.appendChild(ov); return ov;
   }
@@ -286,18 +291,18 @@
 
   // 小標籤：「701 - 王同學・換人」，放在遊戲畫面角落
   function badge(localKeys) {
+    addCSS();
     var w = readWho(); var b = document.createElement('span');
     b.className = 'bc-badge';
-    b.style.cssText = 'display:inline-flex;align-items:center;gap:6px;font-size:14px;opacity:.9';
     if (w) {
       b.innerHTML = '<span>' + esc(labelOf(w)) + '</span>';
       var x = document.createElement('button'); x.type = 'button'; x.textContent = '換人';
-      x.style.cssText = 'font:inherit;width:auto;height:auto;min-width:0;min-height:0;line-height:1.4;white-space:nowrap;padding:3px 10px;border-radius:999px;border:1px solid currentColor;background:transparent;color:inherit;cursor:pointer';
+      x.className = 'bc-chip';
       x.onclick = function () { if (confirm('要換另一位同學登入嗎？目前的進度已經存到雲端。')) switchUser(localKeys); };
       b.appendChild(x);
     } else {
       var y = document.createElement('button'); y.type = 'button'; y.textContent = '登入存檔';
-      y.style.cssText = 'font:inherit;width:auto;height:auto;min-width:0;min-height:0;line-height:1.4;white-space:nowrap;padding:3px 10px;border-radius:999px;border:1px solid currentColor;background:transparent;color:inherit;cursor:pointer';
+      y.className = 'bc-chip';
       y.onclick = function () { switchUser([]); };
       b.appendChild(y);
     }

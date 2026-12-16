@@ -93,9 +93,12 @@
     h(
       '<div class="card hero"><div class="hero-text"><h1>歡迎來到生物診療室</h1>' +
       "<p>今天由你值班。聽病人說明、問診、看檢查結果，找出身體哪裡出了問題！</p>" +
-      '<div class="grid2 inputs"><label class="field">座號<input type="text" id="seat" value="' + esc(p.seat) + '" inputmode="numeric"></label>' +
-      '<label class="field">姓名<input type="text" id="pname" value="' + esc(p.name) + '"></label></div>' +
-      '<p class="muted small">座號和姓名只存在這台平板，會印在看診報告上。</p></div>' +
+      (cw
+        ? '<input type="hidden" id="seat" value="' + esc(p.seat) + '"><input type="hidden" id="pname" value="' + esc(p.name || (cw.surname + "同學")) + '">' +
+          '<p class="doc-who">今天值班的醫師：<b>' + esc(CLOUD.label()) + "</b></p></div>"
+        : '<div class="grid2 inputs"><label class="field">座號<input type="text" id="seat" value="' + esc(p.seat) + '" inputmode="numeric"></label>' +
+          '<label class="field">姓名<input type="text" id="pname" value="' + esc(p.name) + '"></label></div>' +
+          '<p class="muted small">座號和姓名只存在這台平板，會印在看診報告上。</p></div>') +
       '<div class="hero-pic">' + (window.ClinicArt ? window.ClinicArt.hero() : "") + "</div></div>" +
       '<div class="grid2">' +
       '<button class="mode" data-mode="intro"><span class="ico">' + ICON_BRAIN + '</span><span><b>入門版：神經科</b>課本 4-1 神經系統<br><span class="muted small">3 個診次，約 7 位病人</span></span></button>' +
@@ -233,6 +236,15 @@
       '<div class="bubble">「' + esc(c.complaint) + "」</div></div></div></div>";
   }
 
+  // 主訴、問診：左邊放大病人，右邊是對話和題目（直放時改成上下排）
+  function examRoom(main) {
+    var c = P.c;
+    var label = P.pair ? "病人 " + "AB"[P.pair.sub] + "：" : "";
+    return '<div class="exam"><div class="card chart-card exam-pt">' + av(c.id, "xl") + '<div class="exam-say"><div class="who">' + label + esc(c.who) + "</div>" +
+      '<div class="bubble">「' + esc(c.complaint) + "」</div></div></div>" +
+      '<div class="card exam-main">' + main + "</div></div>";
+  }
+
   function renderStep() {
     updateStatus();
     ({ complaint: stepComplaint, ask: stepAsk, check: stepCheck, dx: stepDx, explain: stepExplain })[P.step]();
@@ -240,9 +252,9 @@
   function go(step) { P.step = step; renderStep(); }
 
   function stepComplaint() {
-    h(stepsBar() + patientCard() +
-      '<div class="card"><p>先聽病人說明症狀。接下來可以問診，想問幾題都可以，也可以不問、直接往下。<b>問診分從 30 分開始，每問 1 題扣 6 分</b>，所以先想清楚再問！</p>' +
-      '<div class="actions"><button id="skip">不用問了，' + (P.c.check ? "直接做檢查" : "直接下診斷") + '</button><button class="primary" id="go">開始問診</button></div></div>');
+    h(stepsBar() + examRoom(
+      '<h2>主訴</h2><p class="lead">先聽病人說明症狀。接下來可以問診，想問幾題都可以，也可以不問、直接往下。</p><p class="lead"><b>問診分從 30 分開始，每問 1 題扣 6 分</b>，所以先想清楚再問！</p>' +
+      '<div class="actions"><button id="skip">不用問了，' + (P.c.check ? "直接做檢查" : "直接下診斷") + '</button><button class="primary" id="go">開始問診</button></div>'));
     on("#skip", function () { go(P.c.check ? "check" : "dx"); });
     on("#go", function () { go("ask"); });
   }
@@ -255,10 +267,10 @@
       if (asked) return '<button class="q asked' + (P.asked[P.asked.length - 1] === i && P.justAsked ? " just" : "") + '" disabled>' + esc(q.q) + '<span class="ans">' + esc(q.a) + "</span></button>";
       return '<button class="q" data-i="' + i + '"' + "><span>" + esc(q.q) + "</span></button>";
     }).join("");
-    h(stepsBar() + patientCard() +
-      '<div class="card"><div class="ask-head"><h2>問診</h2><div class="ask-meter"><span>已問 <b>' + P.asked.length + '</b> 題</span><span>問診分 <b>' + qLeft + '</b> / 30</span><div class="bar"><i style="width:' + (qLeft / 30 * 100) + '%"></i></div></div></div>' +
+    h(stepsBar() + examRoom(
+      '<div class="ask-head"><h2>問診</h2><div class="ask-meter"><span>已問 <b>' + P.asked.length + '</b> 題</span><span>問診分 <b>' + qLeft + '</b> / 30</span><div class="bar"><i style="width:' + (qLeft / 30 * 100) + '%"></i></div></div></div>' +
       '<p class="muted small">每問 1 題扣 6 分，線索夠了就往下。</p><div class="qgrid">' + qs + "</div>" +
-      '<div class="actions"><button class="primary" id="go">' + (c.check ? "線索夠了，去做檢查" : "線索夠了，去下診斷") + "</button></div></div>");
+      '<div class="actions"><button class="primary" id="go">' + (c.check ? "線索夠了，去做檢查" : "線索夠了，去下診斷") + "</button></div>"));
     on(".q[data-i]", function () {
       P.asked.push(+this.getAttribute("data-i"));
       P.justAsked = true;
@@ -275,7 +287,7 @@
     var opts = quiz.options.map(function (o, i) { return '<button data-i="' + i + '">' + esc(o) + "</button>"; }).join("");
     h(stepsBar() + patientCard() +
       '<div class="split"><div class="card"><h2>🔬 ' + esc(ck.title) + "</h2>" + renderCheckVisual(ck) + "</div>" +
-      '<div class="card"><h3 style="margin-top:0">讀圖小題</h3><p class="muted small">答對 +20 分，只有一次機會。</p><p>' + esc(quiz.q) + '</p><div class="choices" id="quiz">' + opts + '</div><div id="qfb"></div>' +
+      '<div class="card quiz-card"><h3 style="margin-top:0">讀圖小題</h3><p class="muted small">答對 +20 分，只有一次機會。</p><p>' + esc(quiz.q) + '</p><div class="choices" id="quiz">' + opts + '</div><div id="qfb"></div>' +
       '<div class="actions"><button class="primary" id="go" disabled>去下診斷</button></div></div></div>');
     bindCheckVisual(ck);
     bindNotes();
@@ -285,7 +297,7 @@
       var i = +this.getAttribute("data-i");
       P.checkOK = i === quiz.answer;
       var picked = this;
-      $$("#quiz button").forEach(function (b, j) { b.disabled = true; if (j === quiz.answer) b.classList.add("sel"); });
+      $$("#quiz button").forEach(function (b, j) { b.disabled = true; if (j === quiz.answer) b.classList.add("sel"); else if (b !== picked) b.classList.add("gone"); else b.classList.add("mine"); });
       if (P.checkOK) FX.burst(picked, "ok"); else { FX.shake(picked); FX.flash("bad"); }
       $("#qfb").innerHTML = '<div class="fb ' + (P.checkOK ? "ok" : "bad") + '">' + (P.checkOK ? "✅ 答對了！" : "❌ 正確答案是「" + esc(quiz.options[quiz.answer]) + "」。") + "<br>" + esc(quiz.explain) + "</div>";
       $("#go").disabled = false;
@@ -741,12 +753,12 @@
       (c.check ? "<span>📈 讀圖：" + (P.checkOK ? "答對" : "答錯") + " <b>+" + ckScore + "</b></span>" : "") +
       "<span>🩺 診斷：" + (P.dxOK ? "第 " + P.dxTries + " 次答對" : "沒有答對") + " <b>+" + P.dxScore + "</b></span></div>";
     h(stepsBar() +
-      '<div class="split"><div class="card"><div class="result-head"><div class="row" style="flex-wrap:nowrap;gap:14px">' + av(c.id, "sm") + '<div><h2 style="margin:0">' + (P.dxOK ? "✅ 診斷正確！" : "📋 正確診斷") + "</h2>" +
+      '<div class="split explain-split"><div class="card"><div class="result-head"><div class="row" style="flex-wrap:nowrap;gap:14px">' + av(c.id, "sm") + '<div><h2 style="margin:0">' + (P.dxOK ? "✅ 診斷正確！" : "📋 正確診斷") + "</h2>" +
       "<p><b>" + esc(c.name) + "</b>" + (c.ext ? '<span class="tag">課本延伸</span>' : "") + "</p></div></div>" +
       '<div class="score-box' + (P.fxDone ? "" : " pop") + '"><div class="score-big" id="scoreNum">' + score + '</div><div class="muted small">分</div>' + starHTML(stars) + "</div></div>" +
       '<p class="small">正確答案：<b>' + esc(correctText()) + "</b>" + (P.dxOK ? "" : "<br>你的答案：" + esc(P.answerText || "")) + "</p>" + chips + "</div>" +
-      '<div class="card rx"><h3 style="margin-top:0">推理說明</h3><p>' + esc(c.explain) + '</p><div class="fb info">🎯 會考提醒：' + esc(c.tip) + '</div><p class="muted small">課本對應：' + c.section + "</p></div></div>" +
-      '<div class="actions"><button class="primary" id="next">' + nextLabel + "</button></div>");
+      '<div class="card rx"><h3 style="margin-top:0">推理說明</h3><p>' + esc(c.explain) + '</p><div class="fb info">🎯 會考提醒：' + esc(c.tip) + '</div><p class="muted small">課本對應：' + c.section + "</p>" +
+      '<div class="actions next-row"><button class="primary big" id="next">' + nextLabel + "</button></div></div></div>");
     var res = $(".result-head .avatar");
     if (res) res.classList.add(P.dxOK ? "happy" : "sad");
     if (!P.fxDone) {
