@@ -65,7 +65,7 @@
 <script src="../shared/cloud.js"></script>
 <script type="module">
 const C = window.BioCloud.config;
-const GAMES = [['neuro', '神經遊樂園', true], ['clinic', '診療室', true], ['growth', '成長人生', false]];
+const GAMES = [['neuro', '神經遊樂園', true], ['clinic', '怪病診療室', true], ['growth', '人體 RPG：轉大人任務', false]];
 const [A, U, F] = await Promise.all(['app', 'auth', 'firestore'].map(m => import(C.sdk + 'firebase-' + m + '.js')));
 const app = A.initializeApp(C.firebase, 'teacher');
 const auth = U.getAuth(app), db = F.getFirestore(app);

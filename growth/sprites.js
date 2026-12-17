@@ -1,4 +1,4 @@
-/* 成長人生：分年齡的像素角色（嬰兒、幼兒、兒童、青少年、成人） */
+/* 人體 RPG：轉大人任務：分年齡的像素角色（嬰兒、幼兒、兒童、青少年、成人） */
 window.SPRITES = (() => {
 const INK = '#2a2238', MOUTH = '#c9706a', BLUSH = '#f4a3a3', SHOE = '#3a2e2a', UNI = '#f5f6f8', UNI2 = '#d9dee8', NAVY = '#2f3f6a', PACK = '#e0912f', PACK2 = '#b86a12';
 
@@ -155,12 +155,22 @@ function parts(ph, look, g, dir, step, mood) {
       const c = ['#2a2238', '#2a5aa8', '#a83a3a'][hat.v] || '#2a2238';
       add(hx, hy - 2, hw, 2, c); add(hx - 2, hy - 4, hw + 4, 2, shade(c, 1.35)); add(hx + 3, hy - 5, 2, 1, GOLD, false); add(hx + hw + 1, hy - 3, 1, 4, GOLD, false); add(hx + hw + 1, hy + 1, 1, 1, GOLD2, false);
     }
+    const gl = get('glasses');
+    if (gl && !back) { // 眼鏡（機會命運限定）
+      const ey = hy + 3, eh = ph === 'baby' ? 1 : 2, fr = '#2a2238';
+      const lens = x => {
+        if (gl.v === 0) { add(x - 1, ey - 1, 3, 1, fr, false); add(x - 1, ey + eh, 3, 1, fr, false); add(x - 1, ey, 1, eh, fr, false); add(x + 1, ey, 1, eh, fr, false); }
+        else add(x - 1, ey - (gl.v === 2 ? 1 : 0), 3, eh + (gl.v === 2 ? 1 : 0), gl.v === 1 ? '#2a2238' : '#ff8fb1', false);
+      };
+      if (side) lens(dir === 'left' ? hx + 1 : hx + hw - 2);
+      else { lens(hx + 2); lens(hx + hw - 3); add(hx + 4, ey, Math.max(1, hw - 8), 1, fr, false); }
+    }
     const cl = get('clip');
     if (cl && !hat) {
       const x0 = hx + hw - 3, y0 = hy - 1;
-      if (cl.v === 1) { add(x0, y0, 1, 1, '#ff6b8a', false); add(x0 + 2, y0, 1, 1, '#ff6b8a', false); add(x0, y0 + 1, 3, 1, '#ff6b8a', false); add(x0 + 1, y0 + 2, 1, 1, '#ff6b8a', false); } // 愛心
+      if (cl.v === 0) { const hb = '#e0574a'; add(hx + 1, hy - 1, hw - 2, 1, hb); add(hx, hy, 1, 1, hb, false); add(hx + hw - 1, hy, 1, 1, hb, false); if (!back) add(hx + hw - 3, hy - 1, 1, 1, '#ffffff', false); } // 髮箍
+      else if (cl.v === 1) { add(x0, y0, 1, 1, '#ff6b8a', false); add(x0 + 2, y0, 1, 1, '#ff6b8a', false); add(x0, y0 + 1, 3, 1, '#ff6b8a', false); add(x0 + 1, y0 + 2, 1, 1, '#ff6b8a', false); } // 愛心
       else if (cl.v === 2) { add(x0 - 1, y0, 2, 2, '#e0574a', false); add(x0 + 2, y0, 2, 2, '#e0574a', false); add(x0 + 1, y0 + 0.5, 1, 1, '#a83a3a', false); } // 蝴蝶結
-      else { add(x0, y0, 2, 2, GOLD); add(x0 + 1, y0 - 1, 1, 1, GOLD, false); } // 星星
     }
   }
   return P;

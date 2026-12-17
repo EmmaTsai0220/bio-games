@@ -307,13 +307,18 @@ table.small{font-size:14px}
 @media(max-width:700px){.sugar{grid-template-columns:84px minmax(0,1fr);gap:12px}.gauge{height:280px}.hbtns{grid-template-columns:1fr}.hbtns .skill{min-height:52px}.gpz,.gh{grid-template-columns:1fr}.body{max-height:300px}.opts.three{grid-template-columns:1fr}}
 /* 血糖關卡 v4：浮動標示＋同步座標圖 */
 .sugar2{position:relative;display:flex;flex-direction:column;gap:12px}
-.sg-top{display:grid;grid-template-columns:90px minmax(0,1fr);gap:14px}
+.sg-top{display:grid;grid-template-columns:minmax(0,1fr);gap:14px}
+.sugar2 .gauge{display:none}
+.lnum{position:absolute;transform:translate(14px,-120%);padding:1px 8px;background:#fff;border:2px solid var(--ink);border-radius:6px;font-size:18px;font-variant-numeric:tabular-nums;white-space:nowrap;pointer-events:none;z-index:2}
+.lnum.flip{transform:translate(calc(-100% - 14px),-120%)}
+.lnum.below{transform:translate(14px,20%)}.lnum.flip.below{transform:translate(calc(-100% - 14px),20%)}
+.lnum.hi{color:#d1782f}.lnum.lo{color:var(--no)}.lnum.ok{color:var(--ok)}
 .sugar2 .gauge{height:min(250px,36vh)}
 .sugar2 .gauge>b{font-size:20px}
-.lchart{position:relative;height:min(250px,36vh);padding:0 0 0 62px}
-.ly{position:absolute;left:0;top:4px;bottom:4px;width:58px}
+.lchart{position:relative;height:min(250px,36vh);padding:0 0 0 46px;margin-top:22px}
+.ly{position:absolute;left:0;top:4px;bottom:4px;width:42px}
 .ly span{position:absolute;right:4px;transform:translateY(50%);font-size:13px;font-weight:700;color:var(--ink);font-variant-numeric:tabular-nums}
-.ly em{position:absolute;left:8px;top:50%;transform:translate(-50%,-50%) rotate(-90deg);white-space:nowrap;font-style:normal;font-size:13px;font-weight:700;color:var(--ink)}
+.ly em{position:absolute;left:0;top:-26px;width:max-content;white-space:nowrap;font-style:normal;font-size:13px;font-weight:700;color:var(--ink)}
 .lp{position:relative;height:100%;box-sizing:border-box;border:4px solid transparent;border-left-color:var(--ink);border-bottom-color:var(--ink);background:#fff}
 .lp>.gz{border-block-width:2px}
 .lp svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible}
@@ -629,3 +634,102 @@ table.small{font-size:14px}
 .bc-chip{border-radius:6px!important;color:var(--paper)}
 #hud-name{white-space:nowrap}
 @media(max-width:900px){.hud-me{gap:6px;min-width:0}.hud-me .rank{display:none}.hud .xp{width:56px}.hud-btns button{min-width:48px;padding:4px 8px}}
+#title h1 .t-pre{display:block;font-size:.38em;letter-spacing:.2em;color:#ffd27a;text-shadow:0 3px 0 rgba(0,0,0,.35);margin-bottom:4px}
+/* 排路徑＋人體傳導圖 */
+.win.has-fig{display:grid;grid-template-columns:minmax(0,1fr) 260px;gap:16px;align-items:start}
+.ofig{display:flex;flex-direction:column;align-items:center}
+.nfig{width:100%;max-height:min(66vh,540px)}
+.npath polyline{fill:none;stroke-width:22;stroke-linecap:round;stroke-linejoin:round;transition:stroke-dashoffset .9s ease-in-out}
+.npath .ns{stroke:#3b7ddd}.npath .nm{stroke:#e0533a}
+.npath .nd circle{fill:#fff;stroke:var(--ink);stroke-width:7}
+.npath .nd{opacity:0;transition:opacity .3s}.npath .nd.on{opacity:1}
+.npath .nd .nr{font-size:44px}.npath .nd .r0{fill:#2a5aa8}.npath .nd .r1{fill:#6b3fa0}.npath .nd .r3{fill:#c0392b}
+.ofig .nreplay{margin-top:6px;min-height:36px;font-size:14px;padding:4px 14px}
+.npath .nd text{font-size:52px;font-weight:900;fill:var(--ink);paint-order:stroke;stroke:#fff;stroke-width:12px}
+.nleg{font-size:15px;font-weight:700;margin:6px 0 0;text-align:center}
+.nleg i{display:inline-block;width:18px;height:6px;border-radius:3px;vertical-align:middle;margin:0 4px}
+.nleg i.s{background:#3b7ddd}.nleg i.m{background:#e0533a}
+@media(max-width:640px){.win.has-fig{grid-template-columns:1fr}.nfig{max-height:300px}}
+.nleg span{display:block;white-space:nowrap}
+/* 健康檢查：神經系統組成 */
+.nsys{display:grid;grid-template-columns:220px minmax(0,1fr);gap:20px;align-items:center}
+.nsys .nfig{max-height:min(64vh,500px)}
+.nsys .hit{fill:transparent;cursor:pointer;stroke:transparent;stroke-width:10}
+.nsys .hit.on{fill:rgba(255,210,122,.35);stroke:#e0912f;stroke-dasharray:24 14}
+.nsys .pns polyline{fill:none;stroke:#e6b64a;stroke-width:14;stroke-linecap:round;stroke-linejoin:round}
+.nsys .nlab text{font-size:64px;font-weight:900;fill:var(--ink);paint-order:stroke;stroke:#fff;stroke-width:14px}
+@media(max-width:640px){.nsys{grid-template-columns:1fr}.nsys .nfig{max-height:320px}}
+/* 徽章裡的 ! ? 垂直置中；文字換行避免最後一行只剩一兩個字 */
+.bang{line-height:1;font-size:15px;font-weight:900;vertical-align:-5px;font-family:system-ui,sans-serif;padding-top:1px;box-sizing:border-box}
+.bang.q{padding-top:0}
+p,li,h2,h3,.q,.opt span,.fb p,.sfb,.muted,.cap,.dlg-text,#dlg-text,.todo{text-wrap:pretty}
+#ov-card p,#ov-card .q,#ov-card .fb p,#ov-card .sfb,#ov-card h3,.todo{text-wrap:balance}
+/* 調節體溫：烏龜、人各一張卡 */
+.adj.two{grid-template-columns:1fr 1fr;gap:14px}
+.acard2{display:block;border:3px solid var(--ink);border-radius:10px;padding:10px 12px 12px}
+.acard2.tur{background:#eef5e0}.acard2.hum{background:#e6efff}
+.ahead{display:flex;align-items:center;gap:10px;margin-bottom:10px;padding-bottom:8px;border-bottom:2px dashed rgba(42,34,56,.25)}
+.ahead .aic{width:56px;height:44px}
+.ahead span{font-weight:900;font-size:20px}
+.ahead span small{display:block;font-size:13px;font-weight:700;color:#7a5a8a}
+.acard2 .aops{grid-template-columns:1fr;gap:8px}
+.acard2 .pill:not(.on):not(.right):not(.wrong){background:#fff}
+@media(max-width:640px){.adj.two{grid-template-columns:1fr}.acard2 .aops{grid-template-columns:1fr 1fr}}
+/* 機會命運 */
+#enc{position:fixed;inset:0;z-index:60;pointer-events:none;animation:encf .55s steps(1) forwards}
+@keyframes encf{0%{background:#fff}18%{background:transparent}36%{background:#fff}54%{background:transparent}72%{background:#fff}90%,100%{background:transparent}}
+#enc i{position:absolute;left:0;right:0;height:12.6%;background:#2a2238;transform:scaleX(0);animation:encb .45s .55s ease-in forwards}
+@keyframes encb{to{transform:scaleX(1)}}
+#enc.out{transition:opacity .35s;opacity:0}
+.chance{border:4px solid var(--ink);border-radius:12px;padding:14px 18px;text-align:center;animation:chflip .5s ease-out}
+.chance.good{background:#fff6d6}.chance.bad{background:#ece6f2}
+.chance p{margin:6px 0}
+.ch-ic{font-size:60px;line-height:1.1}
+.ch-fx{display:inline-block;margin-top:8px;padding:6px 14px;border-radius:99px;font-weight:900;font-size:18px;background:var(--ok);color:#fff}
+.chance.bad .ch-fx{background:#8a6aa8}
+.chance-acc{font-weight:900;color:#c0532a}
+.ch-cv{display:block;margin:4px auto 0;width:120px;height:150px;image-rendering:pixelated}
+@keyframes chflip{from{transform:rotateY(90deg)}to{transform:none}}
+/* 以詞為單位換行 */
+#ov-card,#dlg-text,.todo,#toast,.hst{word-break:keep-all;overflow-wrap:anywhere;line-break:strict}
+#dlg-text .tw{visibility:hidden}#dlg-text .tw.on{visibility:visible}
+/* 遊戲說明 */
+.help-win .q{margin-bottom:10px}
+.help{display:grid;gap:12px}
+.hhud{position:relative;padding-bottom:30px}
+.hhud img{display:block;width:100%;border-radius:6px;border:3px solid var(--ink)}
+.hmarks b{position:absolute;bottom:0;transform:translateX(-50%);width:26px;height:26px;border-radius:50%;background:var(--coral);color:#fff;font-size:15px;display:grid;place-items:center;border:2px solid var(--ink)}
+.hmarks b::before{content:'';position:absolute;bottom:100%;left:50%;width:2px;height:8px;background:var(--ink)}
+.hlist{display:grid;grid-template-columns:1fr 1fr;gap:6px 24px;margin:0;padding-left:28px;font-size:17px;font-weight:700}
+.hlist li::marker{color:var(--coral);font-weight:900}
+.help:has(.himg){grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);align-items:center}
+.himg{width:100%;border:3px solid var(--ink);border-radius:8px}
+.hli{margin:0;padding-left:22px;display:grid;gap:10px;font-size:17px;line-height:1.5}
+.hdots{display:flex;justify-content:center;gap:8px;margin:14px 0 6px}
+.hdots i{width:10px;height:10px;border-radius:50%;background:#d6cbbd}.hdots i.on{background:var(--coral)}
+.hnav{justify-content:center;gap:12px}
+@media(max-width:640px){.help:has(.himg){grid-template-columns:1fr}.hlist{grid-template-columns:1fr}}
+.nsys{grid-template-columns:300px minmax(0,1fr)}
+.nsys .nfig{max-height:min(70vh,580px)}
+.nsys .hit.fade{fill:transparent;stroke:transparent;transition:all .8s}
+@media(max-width:640px){.nsys{grid-template-columns:1fr;gap:10px}.nsys .nside{order:-1}.nsys .nfig{max-height:44vh}}
+.ohint b{white-space:nowrap}
+@media(max-width:640px){.win.has-fig .nfig{max-height:400px}}
+.nsys .nlab line{stroke:var(--ink);stroke-width:6;stroke-linecap:round}.nsys .nlab circle{fill:#fff;stroke:var(--ink);stroke-width:6}
+.nsys .nlab .pnl text{fill:#b8891a}.nsys .nlab .pnl line{stroke:#b8891a}.nsys .nlab .pnl circle{stroke:#b8891a}
+#hud-lv{white-space:nowrap;flex-shrink:0}
+@media(max-width:600px){.hud-me .hearts{flex-shrink:0}#hud-name{max-width:4.5em;overflow:hidden;text-overflow:ellipsis;flex-shrink:1;min-width:0}.hud .xp{width:40px;flex-shrink:0}.hud-btns{gap:4px}.hud-btns button{font-size:14px;min-width:0;padding:4px 7px}}
+@media(max-width:430px){#hud-name,.hud .xp{display:none}.hud{gap:8px}.hud-me .hearts{margin-left:2px}.hud-btns button{font-size:13px;padding:4px 6px}}
+.bq p{text-wrap:pretty}
+@media(min-width:761px){.skills.both{grid-template-columns:minmax(0,1fr) minmax(0,2fr)}.skills.both .sg:first-child .sgrid{grid-template-columns:repeat(2,minmax(0,1fr))}.skills.both .sg:last-child .sgrid{grid-template-columns:repeat(4,minmax(0,1fr))}}
+/* 生物觀察箱 */
+.bio{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.brow{display:grid;grid-template-columns:44px minmax(0,1fr);gap:4px 10px;align-items:center;padding:8px 10px;border:3px solid var(--ink);border-radius:8px;background:#fff}
+.brow .bic{font-size:32px;line-height:1;grid-row:span 2;text-align:center}
+.brow .bname b{font-size:17px;margin-right:6px}.brow .bname small{font-size:14px;color:var(--ink2)}
+.brow .aops{display:flex;gap:6px;flex-wrap:wrap}
+.brow .pill{min-height:36px;padding:2px 14px;font-size:15px}
+.bioinfo{display:flex;flex-wrap:wrap;gap:6px 14px;margin:-4px 0 10px;font-size:14px;color:var(--ink2)}
+.bioinfo span{background:#f3ead8;border-radius:6px;padding:3px 10px}.bioinfo b{color:var(--ink);margin-right:4px}
+@media(max-width:640px){.bio{grid-template-columns:1fr;gap:6px}.brow{grid-template-columns:30px minmax(0,1fr);padding:5px 8px;gap:2px 8px}.brow .bic{font-size:24px}.brow .bname b{font-size:15px}.brow .bname small{font-size:13px}.brow .pill{min-height:32px;padding:1px 12px;font-size:14px}.bioinfo{gap:4px;font-size:13px;margin-bottom:6px}.bioinfo span{padding:2px 8px}}
+.uri .vlab path{fill:none;stroke-width:2}.uri .vlab text{font-size:15px;font-weight:900;paint-order:stroke;stroke:#fff;stroke-width:3px}

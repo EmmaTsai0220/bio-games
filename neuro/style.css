@@ -424,6 +424,7 @@ html{background:var(--bg)}body{min-height:100vh}
 .scard.under{transform:translateY(10px) scale(.95);opacity:.5;border-color:var(--line);cursor:default}
 .scard .sq{margin:0 0 12px;font-size:19px;line-height:1.5;color:var(--dim)}
 .scard .sa{margin:0;font-size:26px;font-weight:900;color:#fff;line-height:1.35}
+.scard .sst{margin:0;font-size:23px;font-weight:700;color:#fff;line-height:1.55}.scard .sst b{color:var(--z);font-weight:900;padding:0 2px;border-bottom:3px solid var(--z)}
 .scard .sfig{max-width:100%;overflow:auto;margin-bottom:8px;font-size:14px}
 .stamp{position:absolute;top:16px;padding:4px 14px;border:4px solid;border-radius:10px;font-size:26px;font-weight:900;opacity:0;transform:rotate(-12deg)}
 .stamp.ok{left:18px;color:var(--ok)}.stamp.no{right:18px;color:var(--bad);transform:rotate(12deg)}
@@ -636,3 +637,73 @@ html{background:var(--bg)}body{min-height:100vh}
 @media (orientation:landscape){.shoptop{padding:12px 20px;gap:12px}.shoptop .pv svg{width:84px;height:84px}.shoptop .note{margin:2px 0 6px!important}}
 /* 打地鼠：洞口加一圈亮邊，沒有東西冒出來時也看得到 9 個洞 */
 .hole{border:2px solid color-mix(in srgb,var(--z) 45%,transparent);box-shadow:inset 0 0 14px color-mix(in srgb,var(--z) 25%,transparent),0 0 8px color-mix(in srgb,var(--z) 20%,transparent)}
+/* 小關通關畫面（遊戲風） */
+.res .rbtns{justify-content:center;gap:14px;margin-top:18px}
+.res .rbtns .next{margin:0;min-width:150px}
+.res.win{position:relative;overflow:hidden;padding-top:8px}
+.res.win::before{content:"";position:absolute;left:50%;top:70px;width:520px;height:520px;margin-left:-260px;background:repeating-conic-gradient(from 0deg,color-mix(in srgb,var(--c3) 18%,transparent) 0 10deg,transparent 10deg 20deg);border-radius:50%;-webkit-mask:radial-gradient(circle,#000 0 30%,transparent 68%);mask:radial-gradient(circle,#000 0 30%,transparent 68%);animation:rays 14s linear infinite;pointer-events:none;z-index:0}
+.res.win>*{position:relative;z-index:1}
+@keyframes rays{to{transform:rotate(360deg)}}
+.clr{display:flex;justify-content:center;margin:6px 0 2px}
+.clr span{position:relative;display:inline-block;padding:8px 40px;font-size:30px;font-weight:900;letter-spacing:4px;color:#0b0a22;background:linear-gradient(180deg,#fff3a6,var(--c3) 55%,#e0a800);border-radius:8px;box-shadow:0 5px 0 #9a6e00,0 0 26px #ffd23f88;animation:clrpop .6s cubic-bezier(.3,1.6,.5,1) both;overflow:hidden}
+.clr span::before,.clr span::after{content:"";position:absolute;top:50%;width:18px;height:18px;margin-top:-9px;background:#0b0a22;transform:rotate(45deg)}
+.clr span::before{left:-9px}.clr span::after{right:-9px}
+.clr span i{display:none}
+@keyframes clrpop{from{transform:scale(.2) rotate(-8deg);opacity:0}}
+.res.win .stars{font-size:64px}
+.rname{font-size:24px;font-weight:900;margin:2px 0 10px;color:var(--z)}
+.rchips{display:flex;justify-content:center;flex-wrap:wrap;gap:10px}
+.rchip{min-width:118px;padding:8px 14px;border-radius:16px;background:#0b0a22aa;border:1.5px solid var(--line);animation:chipin .45s both}
+.rchip:nth-child(1){animation-delay:1.3s}.rchip:nth-child(2){animation-delay:1.45s}.rchip:nth-child(3){animation-delay:1.6s}
+@keyframes chipin{from{transform:translateY(16px);opacity:0}}
+.rchip small{display:block;font-size:14px;color:var(--dim)}
+.rchip b{font-size:26px;font-weight:900;color:#fff}.rchip b em{font-style:normal;font-size:17px;color:var(--dim)}
+.rchip .rh{color:#ff4d6d;letter-spacing:2px}.rchip .rh s{text-decoration:none;color:#4a466e}
+.rchip.coin{border-color:#ffd23f88}.rchip.coin b{color:var(--c3)}
+.unlock{display:inline-block;margin-top:12px;padding:6px 16px;border-radius:999px;background:color-mix(in srgb,var(--c1) 22%,transparent);border:1.5px solid var(--c1);color:var(--c1);font-weight:900;animation:chipin .45s 1.8s both}
+.res.win .miss{margin-top:14px}
+@media (prefers-reduced-motion:reduce){.res.win::before,.clr span,.rchip,.unlock{animation:none!important}}
+/* 暫停 */
+.pausebtn{flex:none;width:48px;height:48px;border-radius:12px;border:1.5px solid var(--line);background:var(--bg2);color:var(--ink);font-size:20px;font-weight:900;display:grid;place-items:center;touch-action:manipulation}
+.back{touch-action:manipulation;position:relative;z-index:1}
+.bar{z-index:50}
+.pauseov{position:fixed;inset:0;z-index:85;background:#05041ad9;backdrop-filter:blur(4px);display:grid;place-items:center;padding:16px}
+.pausebox{width:min(360px,90vw);padding:22px 22px 18px;border-radius:24px;background:var(--panel,#1a1748);border:2px solid var(--z);box-shadow:0 0 30px color-mix(in srgb,var(--z) 40%,transparent);text-align:center;animation:clrpop .35s cubic-bezier(.3,1.5,.5,1) both}
+.pausebox .pzicon{font-size:40px;font-weight:900;color:var(--z)}
+.pausebox h2{margin:2px 0;font-size:28px;font-weight:900}
+.pausebox p{margin:0 0 10px;color:var(--dim)}
+.pausebox .next{display:block;width:100%;margin:10px 0 0}
+body.paused .wrap *,body.paused .wrap *::before,body.paused .wrap *::after{animation-play-state:paused!important}
+/* 答題倒數 */
+.tbar.qt{position:relative;height:22px;border-radius:11px;margin:2px 0 10px}
+.tbar.qt span{position:absolute;right:10px;top:50%;transform:translateY(-50%);font-size:14px;font-weight:900;color:#fff;text-shadow:0 1px 2px #000}
+.tbar.qt.low span{color:#fff}
+.tbar.qt.low{animation:qlow .5s ease-in-out infinite alternate}
+@keyframes qlow{to{box-shadow:0 0 12px var(--bad)}}
+.lvl-stage>.card.shoot:has(.sgrid){padding-bottom:20px}
+.race .tbar.qt{height:16px;margin:0 0 4px}.race .tbar.qt span{font-size:12px}
+.lvl-stage>.card.race:not(:has(>.next:last-child)){padding-bottom:20px}
+/* 是非卡時間到：原地淡出 */
+.stamp.tt{left:50%;top:50%;transform:translate(-50%,-50%) rotate(-8deg);color:var(--c3);white-space:nowrap}
+.scard.tout{opacity:.25;transform:scale(.94)!important;transition:opacity .6s,transform .6s}
+.scard.tout .stamp.tt{opacity:1}
+/* 最後 5 秒 */
+.tbar.qt.last span{font-size:19px;color:#fff;animation:qbeat 1s ease-in-out infinite}
+.tbar.qt.last{animation:qflash .5s steps(2) infinite}
+@keyframes qbeat{0%,100%{transform:translateY(-50%) scale(1)}30%{transform:translateY(-50%) scale(1.35)}}
+@keyframes qflash{50%{border-color:var(--bad);box-shadow:0 0 16px var(--bad)}}
+.fxf.qk{color:#3ee8ff;font-size:20px;text-shadow:0 0 10px #3ee8ff99,0 2px 0 #000a}
+@media (prefers-reduced-motion:reduce){.tbar.qt.last,.tbar.qt.last span{animation:none!important}}
+/* 中樞戰機：整張卡都不能選字、不會捲動 */
+body.noselect,body.noselect *{-webkit-user-select:none!important;user-select:none!important;-webkit-touch-callout:none!important}
+.card.shoot{touch-action:none}
+/* 暫停按鈕：圖示＋文字（樣式 C） */
+.pausebtn{width:auto;height:48px;padding:0 16px;border-radius:999px;border:1.5px solid var(--z);background:color-mix(in srgb,var(--z) 14%,#0b0a22);color:var(--z);display:flex;align-items:center;gap:8px;font-weight:900;font-size:17px;white-space:nowrap}
+.pzbars{display:inline-flex;gap:4px}.pzbars i{display:block;width:5px;height:16px;border-radius:3px;background:currentColor}
+.pausebox .pzicon{display:flex;justify-content:center;margin:4px 0}.pausebox .pzbars i{width:9px;height:34px;border-radius:4px}
+@media (max-width:560px){.pausebtn{padding:0 12px;font-size:15px}}
+/* 地圖關卡：樂園代幣 */
+.node.now .ring{animation:tokring 1.6s ease-in-out infinite;transform-box:fill-box;transform-origin:center}
+@keyframes tokring{0%,100%{opacity:.85;transform:scale(1) rotate(0)}50%{opacity:.35;transform:scale(1.08) rotate(20deg)}}
+@media (prefers-reduced-motion:reduce){.node.now .ring{animation:none;opacity:.8}}
+.barme{width:60px;height:60px;margin:-10px -6px -10px 0}

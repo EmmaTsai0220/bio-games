@@ -60,6 +60,29 @@ const BRAIN = {
 const FIGS = { neuron: NEURON, brain: BRAIN };
 
 /* ---------- 共用元件 ---------- */
+/* 遊戲時鐘：暫停時停止走動，所有倒數與等待都用它 */
+let PAUSED = false, pauseAt = 0, pausedSum = 0, curPause = null;
+document.addEventListener('visibilitychange', () => { if (document.hidden && curPause) curPause(); });
+const gnow = () => (PAUSED ? pauseAt : performance.now()) - pausedSum;
+const gwait = ms => new Promise(r => { const end = gnow() + ms; const tk = () => gnow() >= end ? r() : setTimeout(tk, 30); setTimeout(tk, Math.min(ms, 30)); });
+const setPaused = on => { if (on === PAUSED) return; if (on) pauseAt = performance.now(); else pausedSum += performance.now() - pauseAt; PAUSED = on; document.body.classList.toggle('paused', on); };
+/* 每題的答題時間（秒）；題目字多會多給一點 */
+const QSEC = 20;
+const qsecs = txt => QSEC + (String(txt || '').replace(/<[^>]+>/g, '').length > 70 ? 10 : 0);
+function qtimer(host, secs, onEnd, before) {
+  const tb = el('div', 'tbar qt', '<i></i><span></span>');
+  if (before && before.parentNode === host) host.insertBefore(tb, before); else host.appendChild(tb);
+  let T = secs * 1000; const t0 = gnow();
+  const tick = () => {
+    if (!tb.isConnected) return clearInterval(id);
+    const left = Math.max(0, T - (gnow() - t0)), r = left / T;
+    tb.firstChild.style.width = (r * 100) + '%'; tb.lastChild.textContent = `⏱ ${Math.ceil(left / 1000)}`; tb.classList.toggle('low', r < .25); tb.classList.toggle('last', left > 0 && left <= 5000);
+    if (left <= 0) { clearInterval(id); tb.classList.add('out'); onEnd(); }
+  };
+  const id = setInterval(tick, 100); setTimeout(tick, 0);
+  return { stop: () => clearInterval(id), add: ms => { T += ms; }, left: () => Math.max(0, T - (gnow() - t0)), el: tb };
+}
+
 /* 特效：粒子、飄字、輕晃、彩帶（減少動態設定時全部略過） */
 const FX = (() => {
   let layer = null, pt = null;
@@ -139,7 +162,8 @@ R.mc = (box, s, ctx) => {
   if (s.evt) c.appendChild(evtHead(s.evt, s.stepNo, s.memo));
   if (s.fig) c.appendChild(el('div', '', s.fig));
   c.appendChild(el('p', 'q', s.q));
-  skillbar(c, ctx.game, { used: () => { first = false; }, cut: () => {
+  let qt = null, lost = false;
+  skillbar(c, ctx.game, { used: () => { first = false; }, time: () => qt && qt.add(10000), cut: () => {
     const wr = [...opts.querySelectorAll('.opt:not(:disabled)')].filter(x => !x.dataset.ok);
     if (wr.length < 2) { toast2('選項太少，不能再刪了'); return false; }
     const x = wr[Math.random() * wr.length | 0]; x.disabled = true; x.classList.add('wrong'); return true; } });
@@ -150,18 +174,25 @@ R.mc = (box, s, ctx) => {
     const b = el('button', 'opt', t); if (ok) b.dataset.ok = 1;
     b.onclick = () => {
       if (ok) {
+        qt && qt.stop(); c.querySelector('.skills')?.remove();
         b.classList.add('right'); opts.querySelectorAll('.opt').forEach(x => x.disabled = true);
-        ctx.score(first, s.why || s.q);
+        ctx.score(first, s.why || s.q); if (first && qt) ctx.quick(qt.left());
         feedback(c, true, first ? '答對了！' : '這次對了！', s.why);
         nextBtn(c, '下一步', ctx.done);
       } else {
-        first = false; b.classList.add('wrong'); b.disabled = true; shake(b); ctx.miss(s.why || s.q);
+        first = false; lost = true; b.classList.add('wrong'); b.disabled = true; shake(b); ctx.miss(s.why || s.q);
         feedback(c, false, '再想想看', s.hint || '');
       }
     };
     opts.appendChild(b);
   });
   c.appendChild(opts); box.appendChild(c);
+  qt = qtimer(c, qsecs(s.q + s.o.join('')), () => {
+    c.querySelector('.skills')?.remove();
+    opts.querySelectorAll('.opt').forEach(x => { x.disabled = true; if (x.dataset.ok) x.classList.add('right'); });
+    ctx.score(false, s.why || s.q); if (!lost) ctx.miss(s.why || s.q);
+    feedback(c, false, '時間到！', s.why || ''); nextBtn(c, '下一步', ctx.done);
+  }, c.querySelector('.q'));
 };
 
 /* 溫覺實驗：左手泡 A（溫水）、右手泡 C（冰水），再一起放進 B */
@@ -233,7 +264,7 @@ R.challenge = (box, s, ctx) => {
     if (!alive) return;
     if (qi >= qs.length) return finish();
     drawHead(); body.innerHTML = '';
-    const q = qs[qi]; let T = (q.time || s.time || 20) * 1000 + extra, t0 = Date.now(), locked = false;
+    const q = qs[qi]; let T = (q.time || s.time || qsecs(q.q + q.o.join(''))) * 1000 + extra, t0 = gnow(), locked = false;
     const tbar = el('div', 'tbar', '<i></i>'); body.appendChild(tbar);
     if (qi === 0 && P.inv.time > 0 && !extra) {
       const tb = el('button', 'skb', `時間延長（每題多 10 秒，剩 ${P.inv.time} 個）`);
@@ -247,8 +278,8 @@ R.challenge = (box, s, ctx) => {
       if (locked) return; locked = true; clearInterval(timer);
       opts.querySelectorAll('.opt').forEach(x => { x.disabled = true; if (x.dataset.ok) x.classList.add('right'); });
       if (ok) { combo++; best = Math.max(best, combo); } else { combo = 0; if (b) b.classList.add('wrong'); }
-      ctx.score(ok, q.why || q.q); drawHead(); if (!ok) ctx.miss(q.why || q.q);
-      if (ok) { body.appendChild(el('div', 'cpop', combo > 1 ? `連擊 ×${combo}！` : '答對了！')); setTimeout(() => { qi++; ask(); }, RM ? 300 : 1000); }
+      ctx.score(ok, q.why || q.q); drawHead(); if (!ok) ctx.miss(q.why || q.q); else ctx.quick(T - (gnow() - t0));
+      if (ok) { body.appendChild(el('div', 'cpop', combo > 1 ? `連擊 ×${combo}！` : '答對了！')); gwait(RM ? 300 : 1000).then(() => { if (alive) { qi++; ask(); } }); }
       else { feedback(body, false, b ? '可惜，答錯了' : '時間到！', q.why); nextBtn(body, qi + 1 >= qs.length ? '看結果' : '下一題', () => { qi++; ask(); }); }
     };
     const list = q.keep ? q.o.map((t, i) => [t, !i]) : shuffle(q.o.map((t, i) => [t, !i]));
@@ -258,7 +289,7 @@ R.challenge = (box, s, ctx) => {
     const bar = tbar.firstChild;
     timer = setInterval(() => {
       if (!alive) return clearInterval(timer);
-      const r = Math.max(0, T - (Date.now() - t0)) / T;
+      const r = Math.max(0, T - (gnow() - t0)) / T;
       bar.style.width = (r * 100) + '%'; tbar.classList.toggle('low', r < .25);
       if (r <= 0) end(false, null);
     }, 100);
@@ -266,43 +297,51 @@ R.challenge = (box, s, ctx) => {
   ask();
 };
 
-/* 是非滑卡：卡片上是「問題＋一個答案」，往右滑＝對、往左滑＝錯 */
+/* 是非滑卡：卡片上是一句敘述（s 裡的 {a} 隨機換成正確或錯誤答案），往右滑＝對、往左滑＝錯 */
 R.swipe = (box, s, ctx) => {
   // 每題隨機出正確答案或錯誤答案（約一半一半）
   const cards = s.qs.map(q => { const t = Math.random() < .5; const wrong = q.o.slice(1); return { q, t, a: t ? q.o[0] : wrong[Math.random() * wrong.length | 0] }; });
   let ci = 0, got = 0, alive = true; ctx.onLeave(() => alive = false);
   const c = el('div', 'card swp');
-  c.innerHTML = `<div class="chead"><span class="ctag">🃏 ${s.title || '是非滑卡'}</span><span class="cprog"></span></div><p class="note swhint">這個答案對嗎？<b>往右滑＝對</b>、<b>往左滑＝錯</b>，也可以按下面的按鈕。</p>`;
+  c.innerHTML = `<div class="chead"><span class="ctag">🃏 ${s.title || '是非滑卡'}</span><span class="cprog"></span></div><p class="note swhint">這句話對嗎？<b>往右滑＝對</b>、<b>往左滑＝錯</b>，也可以按下面的按鈕。</p>`;
   const deck = el('div', 'deck'); const ctl = el('div', 'swctl');
   const no = el('button', 'swb no', '✗ 錯'), yes = el('button', 'swb yes', '✓ 對'); ctl.append(no, yes);
   const fb = el('div', 'swfb');
   c.append(deck, ctl, fb); box.appendChild(c);
   const prog = c.querySelector('.cprog');
-  let card = null, busy = false;
+  let card = null, busy = false, qt = null;
   const show = () => {
     if (!alive) return;
-    fb.innerHTML = ''; busy = false;
-    if (ci >= cards.length) { deck.innerHTML = ''; ctl.remove(); c.querySelector('.swhint').remove(); fb.appendChild(el('div', 'cdone', `<div class="big">🃏</div><h2>全部判斷完了！</h2><p>答對 ${got} / ${cards.length} 張</p>`)); nextBtn(fb, '下一步', ctx.done); return; }
+    fb.innerHTML = ''; busy = false; qt && qt.stop(); c.querySelector('.qt')?.remove();
+    if (ci >= cards.length) { c.querySelector('.qt')?.remove(); deck.innerHTML = ''; ctl.remove(); c.querySelector('.swhint').remove(); fb.appendChild(el('div', 'cdone', `<div class="big">🃏</div><h2>全部判斷完了！</h2><p>答對 ${got} / ${cards.length} 張</p>`)); nextBtn(fb, '下一步', ctx.done); return; }
     prog.textContent = `第 ${ci + 1} / ${cards.length} 張`;
     const k = cards[ci];
     deck.innerHTML = '';
     if (cards[ci + 1]) deck.appendChild(el('div', 'scard under'));
-    card = el('div', 'scard', `${k.q.fig ? `<div class="sfig">${k.q.fig}</div>` : ''}<p class="sq">${k.q.q}</p><p class="sa">${k.a}</p><span class="stamp ok">對</span><span class="stamp no">錯</span>`);
+    card = el('div', 'scard', `${k.q.fig ? `<div class="sfig">${k.q.fig}</div>` : ''}${k.q.s ? `<p class="sst">${k.q.s.replace('{a}', `<b>${k.a}</b>`)}</p>` : `<p class="sq">${k.q.q}</p><p class="sa">${k.a}</p>`}<span class="stamp ok">對</span><span class="stamp no">錯</span><span class="stamp tt">時間到</span>`);
     card.dataset.t = k.t ? 1 : 0;
     deck.appendChild(card);
+    qt = qtimer(c, qsecs((k.q.s || k.q.q) + k.a), () => timeUp(), deck);
     let sx = 0, dx = 0, drag = false;
     card.addEventListener('pointerdown', e => { if (busy) return; drag = true; sx = e.clientX; dx = 0; card.setPointerCapture(e.pointerId); card.style.transition = 'none'; });
     card.addEventListener('pointermove', e => { if (!drag) return; dx = e.clientX - sx; card.style.transform = `translateX(${dx}px) rotate(${dx / 18}deg)`; card.classList.toggle('lean-r', dx > 40); card.classList.toggle('lean-l', dx < -40); });
     const up = () => { if (!drag) return; drag = false; card.style.transition = ''; if (Math.abs(dx) > 90) decide(dx > 0); else { card.style.transform = ''; card.classList.remove('lean-r', 'lean-l'); } };
     card.addEventListener('pointerup', up); card.addEventListener('pointercancel', up);
   };
-  const decide = say => {
+  const swWhy = k => (k.q.s ? `「${k.q.s.replace('{a}', k.q.o[0])}」` : `${k.q.q}答案：${k.q.o[0]}。`) + (k.q.why || '');
+  const timeUp = () => {
     if (busy || !card) return; busy = true;
+    const k = cards[ci]; card.classList.add('tout'); ctx.score(false, swWhy(k)); ctx.miss(swWhy(k));
+    const why = k.q.s ? (k.t ? `這句話是對的。${k.q.why || ''}` : `這句話是錯的，應該是「${k.q.o[0]}」。${k.q.why || ''}`) : (k.q.why || '');
+    feedback(fb, false, '時間到！', why); nextBtn(fb, ci + 1 >= cards.length ? '看結果' : '下一張', () => { ci++; show(); });
+  };
+  const decide = say => {
+    if (busy || !card) return; busy = true; qt && qt.stop();
     const k = cards[ci], ok = say === k.t;
     card.classList.add(say ? 'go-r' : 'go-l');
-    ctx.score(ok, k.q.why || k.q.q); if (ok) got++; else ctx.miss(k.q.why || k.q.q);
-    const why = k.t ? `「${k.a}」是正確答案。${k.q.why || ''}` : `「${k.a}」不對，正確答案是「${k.q.o[0]}」。${k.q.why || ''}`;
-    if (ok) { fb.appendChild(el('div', 'cpop', '判斷正確！')); setTimeout(() => { ci++; show(); }, RM ? 300 : 900); }
+    ctx.score(ok, swWhy(k)); if (ok) { got++; qt && ctx.quick(qt.left()); } else ctx.miss(swWhy(k));
+    const why = k.q.s ? (k.t ? `這句話是對的。${k.q.why || ''}` : `這句話是錯的，應該是「${k.q.o[0]}」。${k.q.why || ''}`) : (k.t ? `「${k.a}」是正確答案。${k.q.why || ''}` : `「${k.a}」不對，正確答案是「${k.q.o[0]}」。${k.q.why || ''}`);
+    if (ok) { fb.appendChild(el('div', 'cpop', '判斷正確！')); gwait(RM ? 300 : 900).then(() => { ci++; show(); }); }
     else { feedback(fb, false, '判斷錯了', why); nextBtn(fb, ci + 1 >= cards.length ? '看結果' : '下一張', () => { ci++; show(); }); }
   };
   no.onclick = () => decide(false); yes.onclick = () => decide(true);
@@ -312,21 +351,31 @@ R.swipe = (box, s, ctx) => {
 R.sort = (box, s, ctx) => {
   const c = el('div', 'card');
   c.appendChild(el('p', 'q', s.q));
-  skillbar(c, ctx.game, { used: () => { first = false; } });
+  let qt = null, lost = false;
+  skillbar(c, ctx.game, { used: () => { first = false; }, time: () => qt && qt.add(10000) });
   const card = el('div', 'sortcard'); const bins = el('div', 'bins'); const cnt = el('div', 'count');
   c.append(card, bins, cnt); box.appendChild(c);
   const items = shuffle(s.items); let i = 0, first = true, lock = false;
-  const show = () => { card.textContent = items[i][0]; cnt.textContent = `第 ${i + 1} / ${items.length} 張`; first = true; lock = false; c.querySelectorAll('.fb,.next').forEach(x => x.remove()); };
+  const show = () => {
+    card.textContent = items[i][0]; cnt.textContent = `第 ${i + 1} / ${items.length} 張`; first = true; lost = false; lock = false; c.querySelectorAll('.fb,.next').forEach(x => x.remove());
+    qt && qt.stop(); c.querySelector('.qt')?.remove();
+    qt = qtimer(c, qsecs(items[i][0]), () => {
+      if (lock) return; lock = true; const [t, ans, why] = items[i];
+      ctx.score(false, `${t}：${s.bins[ans]}。${why || ''}`); if (!lost) ctx.miss(`${t}：${s.bins[ans]}。${why || ''}`);
+      feedback(c, false, '時間到！', `答案是「${s.bins[ans]}」。${why || ''}`);
+      nextBtn(c, i < items.length - 1 ? '下一張' : '完成', () => { i++; i < items.length ? show() : (c.querySelector('.qt')?.remove(), ctx.done()); });
+    }, card);
+  };
   s.bins.forEach((name, bi) => {
     const b = el('button', 'bin', name);
     b.onclick = () => {
       if (lock) return;
       const [t, ans, why] = items[i];
       if (bi === ans) {
-        lock = true; ctx.score(first, `${t}：${s.bins[ans]}。${why || ''}`);
+        lock = true; qt && qt.stop(); ctx.score(first, `${t}：${s.bins[ans]}。${why || ''}`); if (first && qt) ctx.quick(qt.left());
         feedback(c, true, `${s.bins[ans]}，答對了！`, why);
         nextBtn(c, i < items.length - 1 ? '下一張' : '完成', () => { i++; i < items.length ? show() : ctx.done(); });
-      } else { first = false; shake(card); feedback(c, false, `不是${name}喔`, s.hint ? s.hint : '再看一次重點，想想它的功能。'); ctx.miss(`${t}：${s.bins[ans]}。${why || ''}`); }
+      } else { first = false; lost = true; shake(card); feedback(c, false, `不是${name}喔`, s.hint ? s.hint : '再看一次重點，想想它的功能。'); ctx.miss(`${t}：${s.bins[ans]}。${why || ''}`); }
     };
     bins.appendChild(b);
   });
@@ -503,14 +552,14 @@ R.whack = (box, s, ctx) => {
         if (isRec) { score++; m.classList.add('hit'); toast.innerHTML = `<span style="color:var(--ok)">打中了！${t}有受器，負責接受刺激。</span>`; }
         else { m.classList.add('bad'); toast.innerHTML = `<span style="color:var(--bad)">${t}是動器，負責產生反應，不要打！</span>`; ctx.miss(`${t}是動器，負責產生反應。`); }
       };
-      await wait(Math.max(1100, s.life - k * 40)); if (!alive) return;
+      await gwait(Math.max(1100, s.life - k * 40)); if (!alive) return;
       h.onclick = null; m.classList.remove('up');
       const right = isRec ? hit : !hit;
       if (!isRec && !hit) score++;
       ctx.score(right, isRec ? `${t}有受器，接受刺激。` : `${t}是動器（${/腺/.test(t) ? '腺體' : '肌肉'}），產生反應。`);
       if (isRec && !hit) toast.innerHTML = `<span style="color:var(--c3)">漏掉了：${t}有受器！</span>`;
       c.querySelector('.sc').textContent = score; c.querySelector('.lf').textContent = seq.length - k - 1;
-      await wait(260);
+      await gwait(260);
     }
     feedback(c, true, `打地鼠結束，答對 ${score} / ${seq.length}`, '受器分布在眼、耳、鼻、舌、皮膚；動器分成肌肉和腺體。');
     nextBtn(c, '下一步', ctx.done);
@@ -592,10 +641,10 @@ R.shoot = (box, s, ctx) => {
   const seq = shuffle(s.pool).slice(0, s.n);
   const c = el('div', 'card shoot');
   c.innerHTML = `<div class="chead"><span class="ctag">🚀 中樞戰機</span><span class="cprog"></span><span class="combo">連擊 ×0</span></div>`;
-  const grid = el('div', 'sgrid'), side = el('div', 'sside', '<div class="qevt sevt">手指左右拖動戰鬥機，打爆「負責這件事的中樞」！</div><p class="shint">每個中樞要打好幾下才會破，瞄準了再按發射！</p>');
+  const grid = el('div', 'sgrid'), side = el('div', 'sside', '<div class="qevt sevt">手指左右滑動移動戰鬥機，打爆「負責這件事的中樞」！</div><p class="shint">每個中樞要打好幾下才會破，瞄準了再按發射！</p>');
   const fire = el('button', 'fire', '🔥 按住發射'); fire.disabled = true;
   const stage = el('div', 'sstage'); const ship = el('div', 'ship', '<svg viewBox="0 0 60 60"><path d="M30 2 L40 30 L56 44 L56 52 L38 46 L34 56 L26 56 L22 46 L4 52 L4 44 L20 30Z" fill="#3ee8ff" stroke="#fff" stroke-width="2"/><circle cx="30" cy="26" r="6" fill="#0b0a22" stroke="#fff" stroke-width="2"/></svg>');
-  const msg = el('div', 'smsg show intro', '<b>操作方式</b>一隻手拖動戰鬥機左右移動，另一隻手按住「發射」。<br>用電腦可以按住空白鍵，或在戰場按住滑鼠。'); stage.append(ship, msg);
+  const msg = el('div', 'smsg show intro', '<b>操作方式</b>一隻手在畫面上左右滑動（或點戰場）移動戰鬥機，另一隻手按住「發射」。<br>用電腦可以按住空白鍵，或在戰場按住滑鼠。'); stage.append(ship, msg);
   const go = el('button', 'next', '開始！');
   side.appendChild(go); grid.append(side, stage, fire); c.appendChild(grid); box.appendChild(c);
   const prog = c.querySelector('.cprog'), comboEl = c.querySelector('.combo'), evt = c.querySelector('.sevt');
@@ -606,10 +655,31 @@ R.shoot = (box, s, ctx) => {
   const moveTo = x => { sx = Math.max(24, Math.min(W - 24, x)); ship.style.transform = `translateX(${sx - 28}px)`; };
   // 移動和發射分開：拖動戰場只會移動；按住「發射」鈕（或空白鍵、或用滑鼠在戰場按住）才會射擊
   let firing = 0, mouseFire = false;
-  stage.addEventListener('pointerdown', e => { stage.setPointerCapture(e.pointerId); moveTo(e.clientX - stage.getBoundingClientRect().left); if (e.pointerType === 'mouse') mouseFire = true; });
-  stage.addEventListener('pointermove', e => { if (e.pointerType === 'mouse' || stage.hasPointerCapture(e.pointerId)) moveTo(e.clientX - stage.getBoundingClientRect().left); });
+  // 移動：手指放在戰場上＝戰機直接移到那裡；放在戰場外（題目區、空白處）＝跟著手指左右滑動
+  const drags = new Map();
+  c.addEventListener('pointerdown', e => {
+    if (e.target.closest('.fire, button, .skb')) return;
+    const sr = stage.getBoundingClientRect(), inStage = e.clientX >= sr.left && e.clientX <= sr.right && e.clientY >= sr.top && e.clientY <= sr.bottom;
+    if (!inStage && e.pointerType === 'mouse') return;
+    e.preventDefault(); try { c.setPointerCapture(e.pointerId); } catch (_) {}
+    drags.set(e.pointerId, { abs: inStage, x0: e.clientX, s0: sx });
+    if (inStage) moveTo(e.clientX - sr.left);
+    if (inStage && e.pointerType === 'mouse') mouseFire = true;
+  });
+  c.addEventListener('pointermove', e => {
+    const d = drags.get(e.pointerId);
+    if (d) { e.preventDefault(); d.abs ? moveTo(e.clientX - stage.getBoundingClientRect().left) : moveTo(d.s0 + (e.clientX - d.x0) * 1.3); }
+    else if (e.pointerType === 'mouse' && e.target.closest('.sstage')) moveTo(e.clientX - stage.getBoundingClientRect().left);
+  });
+  const dEnd = e => drags.delete(e.pointerId);
+  c.addEventListener('pointerup', dEnd); c.addEventListener('pointercancel', dEnd); c.addEventListener('lostpointercapture', dEnd);
+  // 防止滑動時選到網頁文字、跳出放大鏡或選單
+  const stop = e => { if (alive) e.preventDefault(); };
+  c.addEventListener('selectstart', stop); c.addEventListener('contextmenu', stop); c.addEventListener('dragstart', stop);
+  c.addEventListener('touchmove', stop, { passive: false });
+  document.body.classList.add('noselect'); ctx.onLeave(() => document.body.classList.remove('noselect'));
   const mouseUp = () => { mouseFire = false; };
-  stage.addEventListener('pointerup', mouseUp); stage.addEventListener('pointercancel', mouseUp);
+  c.addEventListener('pointerup', mouseUp); c.addEventListener('pointercancel', mouseUp);
   const fOn = e => { e.preventDefault(); if (fire.disabled) return; try { fire.setPointerCapture(e.pointerId); } catch (_) {} firing++; fire.classList.add('on'); };
   const fOff = () => { firing = 0; fire.classList.remove('on'); };
   fire.addEventListener('pointerdown', fOn); fire.addEventListener('pointerup', fOff); fire.addEventListener('pointercancel', fOff); fire.addEventListener('lostpointercapture', fOff);
@@ -656,7 +726,7 @@ R.shoot = (box, s, ctx) => {
     msg.className = 'smsg show ' + (ok ? 'ok' : 'no');
     msg.innerHTML = ok ? `<b>${combo > 1 ? `連擊 ×${combo}！` : '打對了！'}</b>${why}${combo === 2 || combo === 4 ? '<br>子彈變多了！' : ''}` : `<b>${how}</b>應該是「${ans}」：${why}`;
     if (!ok) ctx.miss(`${t}：${ans}。${why}`);
-    setTimeout(() => { if (!alive) return; msg.className = 'smsg'; spawn(); }, ok ? 1600 : 3200);
+    gwait(ok ? 1600 : 3200).then(() => { if (!alive) return; msg.className = 'smsg'; spawn(); });
   };
   const finish = () => {
     phase = 'end'; cancelAnimationFrame(raf); bullets.forEach(b => b.el.remove()); bullets = [];
@@ -668,13 +738,14 @@ R.shoot = (box, s, ctx) => {
   let tPrev = 0;
   const loop = now => {
     if (!alive) return;
+    if (PAUSED) { tPrev = now; raf = requestAnimationFrame(loop); return; }
     const dt = Math.min(50, now - (tPrev || now)) / 1000; tPrev = now;
     if (phase === 'play') {
       if ((firing || mouseFire) && now - lastShot > 200) {
         lastShot = now; const n = shots();
         for (let k = 0; k < n; k++) { const off = (k - (n - 1) / 2); const b = el('i', 'blt'); stage.appendChild(b); bullets.push({ el: b, x: sx + off * 12, y: H - 70, vx: off * 70 }); }
       }
-      for (const b of blocks) { b.y += b.v * dt; b.x = b.x0 + (b.sway ? Math.sin(now / 1000 * b.sp + b.ph) * b.sway : 0); b.x = Math.max(b.w / 2, Math.min(W - b.w / 2, b.x)); b.el.style.transform = `translate(${b.x - b.w / 2}px,${b.y}px)`; b.el.style.width = b.w + 'px'; }
+      for (const b of blocks) { b.y += b.v * dt; b.x = b.x0 + (b.sway ? Math.sin(gnow() / 1000 * b.sp + b.ph) * b.sway : 0); b.x = Math.max(b.w / 2, Math.min(W - b.w / 2, b.x)); b.el.style.transform = `translate(${b.x - b.w / 2}px,${b.y}px)`; b.el.style.width = b.w + 'px'; }
       for (const u of bullets) {
         u.y -= 520 * dt; u.x += u.vx * dt; u.el.style.transform = `translate(${u.x - 3}px,${u.y}px)`;
         const hit = blocks.find(b => u.x > b.x - b.w / 2 && u.x < b.x + b.w / 2 && u.y > b.y && u.y < b.y + b.h);
@@ -704,7 +775,7 @@ R.shoot = (box, s, ctx) => {
 /* 訊號賽跑場：猜哪條跑道的訊號先到動器，看比賽，再說出原因 */
 R.race = (box, s, ctx) => {
   const rs = s.rounds; let ri = 0, alive = true; ctx.onLeave(() => alive = false);
-  const wait = ms => new Promise(r => setTimeout(r, RM ? Math.min(ms, 60) : ms));
+  const wait = ms => gwait(RM ? Math.min(ms, 60) : ms);
   const c = el('div', 'card race'); box.appendChild(c);
   const show = () => {
     if (!alive) return;
@@ -721,6 +792,7 @@ R.race = (box, s, ctx) => {
     const ops = el('div', 'rops'); q.appendChild(ops); c.appendChild(q);
     const fb = el('div', 'rfb'); c.appendChild(fb);
     [['a', '上面先到'], ['b', '下面先到'], ['tie', '差不多同時']].forEach(([k, t]) => { const b = el('button', 'opt', t); b.onclick = () => go(k, b); ops.appendChild(b); });
+    let qt = qtimer(q, QSEC, () => go(null, null), q.querySelector('.q'));
     const run = async (lane, L) => {
       const sts = [...lane.querySelectorAll('.sts span')], rn = lane.querySelector('.runner'), bub = lane.querySelector('.bub');
       const at = k => { const e = sts[k]; return e.offsetLeft + e.offsetWidth / 2; };
@@ -738,8 +810,9 @@ R.race = (box, s, ctx) => {
       return performance.now();
     };
     const go = async (pick, btn) => {
-      ops.querySelectorAll('.opt').forEach(b => b.disabled = true); btn.classList.add('picked');
-      q.querySelector('.q').textContent = '比賽開始！看訊號怎麼跑…';
+      if (qt.done) return; qt.done = 1; qt.stop(); const qleft = qt.left(); qt.el.remove();
+      ops.querySelectorAll('.opt').forEach(b => b.disabled = true); btn && btn.classList.add('picked');
+      q.querySelector('.q').textContent = btn ? '比賽開始！看訊號怎麼跑…' : '時間到！還是看看訊號怎麼跑…';
       const [ta, tb] = await Promise.all([run(A, r.a), run(B, r.b)]);
       if (!alive) return;
       const first = r.ans;
@@ -747,19 +820,21 @@ R.race = (box, s, ctx) => {
       else { (first === 'a' ? A : B).querySelector('.rank').textContent = '🥇 先到'; (first === 'a' ? B : A).querySelector('.rank').textContent = '慢了一點'; }
       (first === 'a' ? A : first === 'b' ? B : lanes).classList.add('win');
       const ok = pick === first;
-      ctx.score(ok, r.exp); if (!ok) ctx.miss(r.exp);
-      btn.classList.add(ok ? 'right' : 'wrong'); if (!ok) ops.querySelector(`.opt:nth-child(${['a', 'b', 'tie'].indexOf(first) + 1})`).classList.add('right');
-      q.querySelector('.q').innerHTML = ok ? '✅ 猜對了！' : '❌ 猜錯了，看看實際的結果。';
+      ctx.score(ok, r.exp); if (!ok) ctx.miss(r.exp); else ctx.quick(qleft);
+      btn && btn.classList.add(ok ? 'right' : 'wrong'); if (!ok) ops.querySelector(`.opt:nth-child(${['a', 'b', 'tie'].indexOf(first) + 1})`).classList.add('right');
+      q.querySelector('.q').innerHTML = ok ? '✅ 猜對了！' : btn ? '❌ 猜錯了，看看實際的結果。' : '⏱ 時間到了，看看實際的結果。';
       if (!alive) return;
       await wait(500);
       // 第二題：為什麼？
-      ops.innerHTML = ''; q.querySelector('.q').innerHTML = `${ok ? '✅ 猜對了！' : '❌ 猜錯了。'}<b>為什麼會這樣？</b>`;
+      ops.innerHTML = ''; q.querySelector('.q').innerHTML = `${ok ? '✅ 猜對了！' : btn ? '❌ 猜錯了。' : '⏱ 時間到了。'}<b>為什麼會這樣？</b>`;
+      const lock = () => ops.querySelectorAll('.opt').forEach(x => { x.disabled = true; if (x.dataset.ok) x.classList.add('right'); });
+      qt = qtimer(q, qsecs(r.why.join('')), () => { lock(); ctx.score(false, r.exp); ctx.miss(r.exp); feedback(fb, false, '時間到！', r.exp); nextBtn(fb, ri + 1 >= rs.length ? '看結果' : '下一輪', () => { ri++; show(); }); }, q.querySelector('.q').nextSibling);
       shuffle(r.why.map((t, i) => [t, i === 0])).forEach(([t, isOk]) => {
         const b = el('button', 'opt', t); if (isOk) b.dataset.ok = 1;
         b.onclick = () => {
-          ops.querySelectorAll('.opt').forEach(x => { x.disabled = true; if (x.dataset.ok) x.classList.add('right'); });
+          qt.stop(); const wl = qt.left(); qt.el.remove(); lock();
           if (!isOk) b.classList.add('wrong');
-          ctx.score(isOk, r.exp); if (!isOk) ctx.miss(r.exp);
+          ctx.score(isOk, r.exp); if (!isOk) ctx.miss(r.exp); else ctx.quick(wl);
           feedback(fb, isOk, isOk ? '答對了！' : '再想一想', r.exp);
           nextBtn(fb, ri + 1 >= rs.length ? '看結果' : '下一輪', () => { ri++; show(); });
         };
@@ -818,9 +893,9 @@ const ZONES = [
     { t: 'info', title: '刺激與反應', pts: ['環境的變化就是<em>刺激</em>，生物接受刺激後會產生<em>反應</em>，中間要經過受器、神經系統和動器。', '<em>受器</em>：接受環境的刺激，多分布在眼、耳、鼻、舌、皮膚等感覺器官。', '<em>神經系統</em>：把受器傳來的訊息傳導與整合，再發出命令。', '<em>動器</em>：產生反應，分成兩類：<em>肌肉</em>（產生動作）和<em>腺體</em>（產生分泌物，例如汗腺分泌汗液）。'], hl: [[0, 4], [1], [2], [3, 4]] },
     { t: 'whack', n: 14, life: 1700, rec: ['眼睛（接收光線）', '耳朵（接收聲音）', '鼻腔（接收氣味）', '舌頭（接收味道）', '皮膚（感受觸碰）', '皮膚（感受冷熱）'], eff: ['手部肌肉', '腿部肌肉', '頸部肌肉', '汗腺', '唾腺', '口部及喉部肌肉'] },
     { t: 'swipe', qs: [
-      { q: '動器可以分成哪兩類？', o: ['肌肉和腺體', '受器和神經', '大腦和脊髓', '皮膚和眼睛'], why: '肌肉收縮產生動作；腺體產生分泌物，例如汗腺分泌汗液。' },
-      { q: '聽到朋友呼喚而轉頭尋找聲音。下列哪一個是「刺激」？', o: ['朋友呼喚的聲音', '頸部肌肉收縮', '轉頭的動作', '耳朵裡的聽覺受器'], why: '刺激是環境的變化（光線、聲音、氣味等）；耳內聽覺受器接受刺激，頸部肌肉是動器，轉頭是反應。' },
-      { q: '天氣熱時流汗幫助散熱，負責「流汗」的動器屬於哪一類？', o: ['腺體', '肌肉', '受器', '神經'], why: '汗腺是腺體，分泌汗液協助體熱散失。' }
+      { q: '動器可以分成哪兩類？', s: '動器可以分成{a}兩類。', o: ['肌肉和腺體', '受器和神經', '大腦和脊髓', '皮膚和眼睛'], why: '肌肉收縮產生動作；腺體產生分泌物，例如汗腺分泌汗液。' },
+      { q: '聽到朋友呼喚而轉頭尋找聲音，「刺激」是什麼？', s: '聽到朋友呼喚而轉頭尋找聲音，這裡的「刺激」是{a}。', o: ['朋友呼喚的聲音', '頸部肌肉收縮', '轉頭的動作', '耳朵裡的聽覺受器'], why: '刺激是環境的變化（光線、聲音、氣味等）；耳內聽覺受器接受刺激，頸部肌肉是動器，轉頭是反應。' },
+      { q: '天氣熱時流汗幫助散熱，負責「流汗」的動器屬於哪一類？', s: '天氣熱時流汗幫助散熱，負責流汗的動器屬於{a}。', o: ['腺體', '肌肉', '受器', '神經'], why: '汗腺是腺體，分泌汗液協助體熱散失。' }
     ] }
   ]},
   { id: 'g2', name: '神經元積木城', desc: '拼出神經元的構造', steps: [
@@ -837,8 +912,8 @@ const ZONES = [
     { t: 'place', fig: 'brain', q: '把名稱放到腦部側面圖上正確的位置（臉朝左邊）：', labels: [['cer', '大腦', '大腦是腦最大的部分，分成左右兩個半球。'], ['cbl', '小腦', '小腦位於大腦後側下方。'], ['stem', '腦幹', '腦幹是大腦下方、小腦前方的柱狀構造。'], ['sc', '脊髓', '脊髓在腦幹下方，由脊柱保護。']], hints: { cer: '大腦是最大、在最上面的部分。', cbl: '小腦在大腦的後下方（臉的另一側）。', stem: '腦幹在大腦下方、小腦前方，像柱子。', sc: '脊髓接在腦幹下面往下延伸。' } },
     { t: 'sort', q: '這個功能屬於腦的哪一部分？', bins: ['大腦', '小腦', '腦幹'], items: [['思考與記憶', 0, '大腦主管記憶、思考等有意識的行為。'], ['說話、理解語言', 0, '大腦主管語言。'], ['喜怒哀樂等情感', 0, '大腦主管情感。'], ['維持身體平衡', 1, '小腦維持身體平衡。'], ['協調全身肌肉活動', 1, '小腦協調全身肌肉活動。'], ['貓能在窄窄的牆上走得很穩、鳥能在空中靈活飛行，靠的是這個部分特別發達', 1, '小腦協調肌肉、維持平衡，動作敏捷的動物小腦特別發達。'], ['控制心搏與呼吸', 2, '腦幹控制心搏、呼吸等生命現象。'], ['人體的生命中樞', 2, '腦幹是生命中樞，受損可能導致死亡。']] },
     { t: 'swipe', qs: [
-      { q: '如果右腦半球受傷，哪裡可能無法正常活動？', o: ['左半身', '右半身', '全身', '只有頭部'], why: '右腦半球控制左半身的活動，左腦半球控制右半身。', hint: '大腦對身體的控制是左右交叉的。' },
-      { q: '脊髓除了在腦和身體之間傳遞訊息，還有什麼功能？', o: ['接受刺激後可不經大腦直接傳出命令，應付緊急狀況', '分泌汗液', '產生思考與記憶', '接受光線刺激'], why: '脊髓能將頸部以下的訊息傳到腦、把腦的命令傳出；也能不經大腦直接傳出命令。' }
+      { q: '如果右腦半球受傷，哪裡可能無法正常活動？', s: '如果右腦半球受傷，{a}可能無法正常活動。', o: ['左半身', '右半身', '全身', '只有頭部'], why: '右腦半球控制左半身的活動，左腦半球控制右半身。', hint: '大腦對身體的控制是左右交叉的。' },
+      { q: '脊髓除了在腦和身體之間傳遞訊息，還有什麼功能？', s: '脊髓除了在腦和身體之間傳遞訊息，還能{a}。', o: ['接受刺激後不經大腦，直接傳出命令，應付緊急狀況', '分泌汗液', '產生思考與記憶', '接受光線刺激'], why: '脊髓能將頸部以下的訊息傳到腦、把腦的命令傳出；也能不經大腦直接傳出命令。' }
     ] },
     { t: 'sort', q: '屬於中樞神經系統，還是周圍神經系統？', bins: ['中樞神經系統', '周圍神經系統'], items: [['腦', 0, '腦和脊髓是中樞神經。'], ['脊髓', 0, '腦和脊髓是中樞神經。'], ['12 對腦神經', 1, '腦神經由腦發出，分布到全身。'], ['31 對脊神經', 1, '脊神經由脊髓發出，分布到全身。'], ['整合訊息、控制全身活動的指揮中心', 0, '中樞神經是指揮中心。'], ['分布到全身，傳送感覺與運動訊息', 1, '這是周圍神經的工作。']] }
   ]}
@@ -848,8 +923,8 @@ const ZONES = [
     { t: 'info', title: '視覺暫留與後像', pts: ['眼內受器接受畫面刺激後，影像會暫存在腦中形成<em>後像</em>，稱為<em>視覺暫留</em>。', '<em>正片後像</em>：後像顏色和原物相同；和下一張畫面連起來，就像連續的動作，例如卡通。', '<em>負片後像</em>：盯著畫面太久造成<em>視覺疲勞</em>，會看到和原物顏色不同的影像。'], hl: ['all', 'pos', 'neg'], btn: '魔術秀開演' },
     { t: 'flip' },
     { t: 'swipe', qs: [
-      { q: '一張張分開的圖，快速翻動時看起來會動，原因是？', o: ['後像和下一張畫面連在一起（視覺暫留）', '圖片真的在動', '眼睛會自己補畫', '翻動時產生了反射作用'], why: '看過的畫面會在腦中停留一下（後像），和下一張畫面接起來，看起來就像在動。' },
-      { q: '翻頁動畫中，後像的顏色和原圖相同，這叫做？', o: ['正片後像', '負片後像', '感覺疲勞', '反射作用'], why: '後像顏色和原物相同，稱為正片後像。' }
+      { q: '一張張分開的圖，快速翻動時看起來會動，原因是？', s: '一張張分開的圖快速翻動時看起來會動，是因為{a}。', o: ['後像和下一張畫面連在一起（視覺暫留）', '圖片真的在動', '眼睛會自己補畫', '翻動時產生了反射作用'], why: '看過的畫面會在腦中停留一下（後像），和下一張畫面接起來，看起來就像在動。' },
+      { q: '翻頁動畫中，後像的顏色和原圖相同，這叫做？', s: '翻頁動畫中，後像的顏色和原圖相同，這叫做{a}。', o: ['正片後像', '負片後像', '感覺疲勞', '反射作用'], why: '後像顏色和原物相同，稱為正片後像。' }
     ] },
     { t: 'after' },
     { t: 'challenge', qs: [
@@ -948,28 +1023,27 @@ const SHOP = [
   { id: 'sk_time', cat: 'skill', skill: 'time', name: '時間延長', price: 20, note: '限時關卡每件事多 2 秒' }
 ];
 
-function avatarSVG(av, size) {
+/* 小訊：霓虹小機器人（img/bot-*.png，四種表情）＋商店配件疊在上面 */
+const botSrc = mood => `img/bot-${['happy', 'sad', 'nervous'].includes(mood) ? mood : 'normal'}.png`;
+// 座標系 320×320（圖片原尺寸），外框留空間給帽子與翅膀
+function avatarLayers(av) {
   const c = av.color || '#3ee8ff';
-  let s = '';
-  if (av.trail === 'tr_star') s += `<g fill="#ffd23f">${[[-30, 12, 1], [-40, 2, .6], [-48, -6, .35]].map(([x, y, o]) => `<text x="${x}" y="${y}" font-size="14" opacity="${o}" text-anchor="middle">★</text>`).join('')}</g>`;
-  if (av.trail === 'tr_rainbow') s += ['#ff5a5a', '#ffd23f', '#b6ff5c', '#3ee8ff', '#a98bff'].map((col, i) => `<circle cx="${-26 - i * 6}" cy="${6 - i * 2}" r="${5 - i * .6}" fill="${col}" opacity="${1 - i * .15}"/>`).join('');
-  if (av.wings) s += `<g fill="${c}" opacity=".55" stroke="#fff" stroke-width="1.5"><path d="M-14,-4 C-44,-30 -50,4 -18,10Z"/><path d="M14,-4 C44,-30 50,4 18,10Z"/></g>`;
-  if (av.board === 'bd_myelin') s += `<rect x="-24" y="22" width="48" height="8" rx="4" fill="#ffffff" stroke="${c}" stroke-width="2"/><circle cx="-14" cy="33" r="3.5" fill="#fff"/><circle cx="14" cy="33" r="3.5" fill="#fff"/>`;
-  if (av.board === 'bd_rocket') s += `<path d="M-14,20 l-6,12 h12Z M14,20 l6,12 h-12Z" fill="#ff8a3d"/><path d="M-14,32 l-3,8 l6,0Z M14,32 l3,8 l-6,0Z" fill="#ffd23f"/>`;
-  // 身體：會發光的訊號小精靈，四周有小突起（像神經元）
-  s += `<g stroke="${c}" stroke-width="4" stroke-linecap="round"><path d="M0,-20 v-8 M17,-10 l7,-4 M17,10 l7,4 M-17,-10 l-7,-4 M-17,10 l-7,4 M0,20 v6"/></g>`;
-  s += `<circle r="19" fill="${c}" style="filter:drop-shadow(0 0 8px ${c})"/><circle r="19" fill="url(#avg)"/>`;
-  const eyes = `<circle cx="-7" cy="-3" r="4" fill="#0b0a22"/><circle cx="7" cy="-3" r="4" fill="#0b0a22"/><circle cx="-6" cy="-4.5" r="1.4" fill="#fff"/><circle cx="8" cy="-4.5" r="1.4" fill="#fff"/>`, ink = 'stroke="#0b0a22" stroke-width="2.5" fill="none" stroke-linecap="round"';
-  // 表情：happy 答對、sad 答錯、nervous 只剩一顆愛心
-  if (av.mood === 'happy') s += `<path d="M-11,-2 Q-7,-8 -3,-2 M3,-2 Q7,-8 11,-2" ${ink}/><path d="M-7,4 Q0,15 7,4Z" fill="#0b0a22"/><circle cx="-13" cy="4" r="3" fill="#ff7aa8" opacity=".7"/><circle cx="13" cy="4" r="3" fill="#ff7aa8" opacity=".7"/>`;
-  else if (av.mood === 'sad') s += `${eyes}<path d="M-12,-8 L-4,-11 M12,-8 L4,-11" ${ink}/><path d="M-6,11 Q0,5 6,11" ${ink}/><path d="M-11,2 q-2,4 0,6 q2,-2 0,-6Z" fill="#7fd8ff"/>`;
-  else if (av.mood === 'nervous') s += `${eyes}<path d="M-7,9 q1.75,-3 3.5,0 q1.75,3 3.5,0 q1.75,-3 3.5,0 q1.75,3 3.5,0" ${ink}/><path d="M17,-16 q-3,5 0,7 q3,-2 0,-7Z" fill="#7fd8ff"/>`;
-  else s += `${eyes}<path d="M-6,7 Q0,12 6,7" ${ink}/>`;
-  if (av.glasses === 'gl_sun') s += `<g fill="#0b0a22"><rect x="-15" y="-8" width="12" height="9" rx="3"/><rect x="3" y="-8" width="12" height="9" rx="3"/><rect x="-3" y="-6" width="6" height="2"/></g>`;
-  if (av.glasses === 'gl_round') s += `<g fill="none" stroke="#0b0a22" stroke-width="2"><circle cx="-7" cy="-3" r="6.5"/><circle cx="7" cy="-3" r="6.5"/><path d="M-0.5,-3 h1"/></g>`;
-  if (av.hat === 'hat_party') s += `<path d="M-10,-17 L0,-44 L10,-17Z" fill="#ff5ad9" stroke="#fff" stroke-width="1.5"/><circle cx="0" cy="-45" r="4" fill="#ffd23f"/>`;
-  if (av.hat === 'hat_crown') s += `<path d="M-14,-16 L-14,-32 L-7,-24 L0,-36 L7,-24 L14,-32 L14,-16Z" fill="#ffd23f" stroke="#fff" stroke-width="1.5" style="filter:drop-shadow(0 0 6px #ffd23f)"/>`;
-  return `<svg viewBox="-50 -52 100 96" width="${size}" height="${size}" aria-hidden="true"><defs><radialGradient id="avg" cx=".35" cy=".3" r=".8"><stop offset="0" stop-color="#fff" stop-opacity=".7"/><stop offset=".5" stop-color="#fff" stop-opacity="0"/></radialGradient></defs>${s}</svg>`;
+  // 選的顏色＝小訊身後的光環
+  let back = `<radialGradient id="aura${c.slice(1)}" r=".5"><stop offset="0" stop-color="${c}" stop-opacity=".55"/><stop offset=".6" stop-color="${c}" stop-opacity=".18"/><stop offset="1" stop-color="${c}" stop-opacity="0"/></radialGradient><ellipse cx="160" cy="170" rx="150" ry="165" fill="url(#aura${c.slice(1)})"/>`, front = '';
+  if (av.trail === 'tr_star') back += `<g fill="#ffd23f">${[[48, 236, 1], [26, 206, .6], [8, 176, .35]].map(([x, y, o]) => `<text x="${x}" y="${y}" font-size="40" opacity="${o}" text-anchor="middle">★</text>`).join('')}</g>`;
+  if (av.trail === 'tr_rainbow') back += ['#ff5a5a', '#ffd23f', '#b6ff5c', '#3ee8ff', '#a98bff'].map((col, i) => `<circle cx="${72 - i * 18}" cy="${250 - i * 7}" r="${15 - i * 2}" fill="${col}" opacity="${1 - i * .15}"/>`).join('');
+  if (av.wings) back += `<g fill="${c}" fill-opacity=".45" stroke="${c}" stroke-width="5" style="filter:drop-shadow(0 0 8px ${c})"><path d="M122,196 C84,140 24,150 22,190 C20,226 70,238 118,228Z"/><path d="M62,180 C80,186 100,196 116,208" fill="none" stroke="#fff" stroke-opacity=".7"/><path d="M210,196 C248,140 308,150 310,190 C312,226 262,238 214,228Z"/><path d="M270,180 C252,186 232,196 216,208" fill="none" stroke="#fff" stroke-opacity=".7"/></g>`;
+  if (av.glasses === 'gl_sun') front += `<g fill="#0b0a22" stroke="#3ee8ff" stroke-width="2"><rect x="104" y="104" width="50" height="36" rx="10"/><rect x="164" y="104" width="50" height="36" rx="10"/><rect x="152" y="114" width="14" height="6" stroke="none"/></g>`;
+  if (av.glasses === 'gl_round') front += `<g fill="none" stroke="#ffd23f" stroke-width="6"><circle cx="130" cy="123" r="26"/><circle cx="188" cy="123" r="26"/><path d="M156,121 h6"/></g>`;
+  if (av.hat === 'hat_party') front += `<path d="M126,64 L158,-12 L190,64Z" fill="#ff5ad9" stroke="#fff" stroke-width="4"/><path d="M140,32 L176,32" stroke="#ffd23f" stroke-width="6"/><circle cx="158" cy="-14" r="11" fill="#ffd23f"/>`;
+  if (av.hat === 'hat_crown') front += `<path d="M112,64 L112,18 L136,40 L160,4 L184,40 L208,18 L208,64Z" fill="#ffd23f" stroke="#fff" stroke-width="4" stroke-linejoin="round" style="filter:drop-shadow(0 0 10px #ffd23f)"/><circle cx="160" cy="46" r="7" fill="#ff5ad9"/>`;
+  if (av.board === 'bd_myelin') front += `<rect x="80" y="304" width="160" height="18" rx="9" fill="#ffffff" stroke="${c}" stroke-width="5"/><circle cx="110" cy="330" r="9" fill="#fff"/><circle cx="210" cy="330" r="9" fill="#fff"/>`;
+  if (av.board === 'bd_rocket') front += `<path d="M112,300 l-14,32 h28Z M200,300 l-14,32 h28Z" fill="#ff8a3d"/><path d="M112,330 l-7,20 l14,0Z M200,330 l-7,20 l14,0Z" fill="#ffd23f"/>`;
+  return { back, front };
+}
+function avatarSVG(av, size) {
+  const { back, front } = avatarLayers(av);
+  return `<svg viewBox="-30 -30 380 380" width="${size}" height="${size}" aria-hidden="true">${back}<image href="${botSrc(av.mood)}" x="0" y="0" width="320" height="320"/>${front}</svg>`;
 }
 
 /* 地圖幾何 */
@@ -1033,21 +1107,23 @@ function fireworks() {
   return s;
 }
 
+/* 關卡按鈕：霓虹燈圈＋星星膠囊（GEAR 只用在舊說明圖已移除） */
+const GEAR = (() => { let p = ''; const n = 16; for (let i = 0; i < n * 2; i++) { const a = i * Math.PI / n, r = i % 2 ? 37.5 : 41; p += (i ? 'L' : 'M') + (Math.cos(a) * r).toFixed(1) + ',' + (Math.sin(a) * r).toFixed(1); } return p + 'Z'; })();
+const STAR10 = (() => { let p = ''; for (let i = 0; i < 10; i++) { const a = -Math.PI / 2 + i * Math.PI / 5, r = i % 2 ? 4.6 : 10.5; p += (i ? 'L' : 'M') + (Math.cos(a) * r).toFixed(1) + ',' + (Math.sin(a) * r).toFixed(1); } return p + 'Z'; })();
 function mapSVG() {
   const d = catmull(ROUTE);
   let nodes = '';
   ALL.forEach((g, k) => {
     const [x, y] = nodeXY(k), open = gameOpen(k), done = P.done[g.id], st = P.stars[g.id] || 0;
     const col = g.zone.colHex, zi = ZONES.indexOf(g.zone), dark = ['#0b6f86', '#8a1d74', '#9a7400', '#a4420a'][zi];
-    const w = g.name.length * 17 + 26, ly = done ? 76 : 58;
+    const w = g.name.length * 17 + 26, ly = done ? 78 : 60;
     nodes += `<g class="node${open ? '' : ' lockd'}${!done && open ? ' now' : ''}" data-k="${k}" transform="translate(${x},${y}) scale(.84)" role="button" tabindex="0" aria-label="第 ${k + 1} 關 ${g.name}${open ? '' : '（未解鎖）'}">
-      <ellipse cy="36" rx="30" ry="8" fill="#000" opacity=".4"/>
-      <circle class="ring" r="40" fill="none" stroke="${col}" stroke-width="3" opacity="0"/>
-      <circle cy="6" r="32" fill="${open ? dark : '#1b1a33'}"/>
-      <circle r="32" fill="url(#${open ? 'nd' + zi : 'ndL'})" stroke="${open ? '#fff' : '#6a6890'}" stroke-opacity=".7" stroke-width="2.5" style="${open ? `filter:drop-shadow(0 0 ${done ? 6 : 12}px ${col})` : ''}"/>
-      <ellipse cx="-10" cy="-14" rx="13" ry="7" fill="#fff" opacity="${open ? .5 : .18}" transform="rotate(-28 -10 -14)"/>
-      ${open ? `<text y="2" text-anchor="middle" dominant-baseline="central" font-size="26" font-weight="900" fill="#fff" stroke="${dark}" stroke-width="5" paint-order="stroke">${k + 1}</text>` : '<g transform="translate(0,2)"><rect x="-11" y="-3" width="22" height="16" rx="4" fill="#d6d4f0"/><path d="M-6.5,-3 v-5 a6.5,6.5 0 0 1 13,0 v5" stroke="#d6d4f0" stroke-width="3.5" fill="none"/><circle cy="5" r="2.5" fill="#2c2a52"/></g>'}
-      ${done ? `<g transform="translate(0,52)">${[0, 1, 2].map(i => `<text x="${(i - 1) * 20}" y="${i === 1 ? -3 : 0}" text-anchor="middle" dominant-baseline="central" font-size="${i === 1 ? 22 : 19}" fill="${i < st ? '#ffd23f' : '#3a3860'}" stroke="#0b0a22" stroke-width="3" paint-order="stroke">★</text>`).join('')}</g>` : ''}
+      <circle class="ring" r="50" fill="${col}" fill-opacity=".16" stroke="${col}" stroke-width="2" stroke-opacity=".5" opacity="0"/>
+      <circle r="38" fill="#0b0a22" fill-opacity=".92"/>
+      <circle r="38" fill="none" stroke="${open ? col : '#5a5880'}" stroke-width="5" style="${open ? `filter:drop-shadow(0 0 ${done ? 6 : 12}px ${col})` : ''}"/>
+      <circle r="30" fill="none" stroke="${open ? col : '#5a5880'}" stroke-width="1.5" opacity=".5"/>
+      ${open ? `<text y="1" text-anchor="middle" dominant-baseline="central" font-size="32" font-weight="900" fill="${col}" style="filter:drop-shadow(0 0 6px ${col})">${k + 1}</text>` : '<g transform="translate(0,-1) scale(1.15)"><rect x="-10" y="-3" width="20" height="15" rx="4" fill="#bdbbe0"/><path d="M-6,-3 v-5 a6,6 0 0 1 12,0 v5" stroke="#bdbbe0" stroke-width="3.4" fill="none"/><circle cy="4.5" r="2.3" fill="#0b0a22"/></g>'}
+      ${done ? `<g transform="translate(0,40)"><rect x="-42" y="-13" width="84" height="26" rx="13" fill="#0b0a22" stroke="${col}" stroke-width="2"/>${[0, 1, 2].map(i => `<path d="${STAR10}" transform="translate(${(i - 1) * 24},0)" fill="${i < st ? '#ffd23f' : '#3a3870'}" style="${i < st ? 'filter:drop-shadow(0 0 4px #ffd23f)' : ''}"/>`).join('')}</g>` : ''}
       <g transform="translate(0,${ly})"><rect x="${-w / 2}" y="-14" width="${w}" height="28" rx="14" fill="#0b0a22" fill-opacity=".9" stroke="${open ? col : '#4a4870'}" stroke-width="1.5"/><text text-anchor="middle" dominant-baseline="central" font-size="15" font-weight="700" fill="${open ? '#f1f0ff' : '#8a88ac'}">${g.name}</text></g>
     </g>`;
   });
@@ -1077,7 +1153,7 @@ function hub(moveFrom) {
   top.querySelector('.shopbtn').onclick = () => shop();
   const help = el('button', 'helpbtn', '?'); help.setAttribute('aria-label', '怎麼玩'); help.onclick = howto; top.querySelector('.shopbtn').after(help);
   if (CLOUD) {
-    const rk = el('button', 'shopbtn', '排行榜'); rk.onclick = () => CLOUD.showBoard({ title: '神經遊樂園排行榜', note: '比的是星星總數（每關取最好的一次），同分先達成的排前面。', unit: '★' });
+    const rk = el('button', 'shopbtn', '排行榜'); rk.onclick = () => CLOUD.showBoard({ title: '神經遊樂園排行榜', note: '比比看誰的星星最多！', unit: '★' });
     top.querySelector('.shopbtn').before(rk);
     top.appendChild(CLOUD.badge([KEY]));
   }
@@ -1089,8 +1165,8 @@ function hub(moveFrom) {
   if (RM) svg.querySelectorAll('.flow').forEach(n => n.classList.remove('flow'));
   const av = svg.querySelector('.avatar');
   const k = curIndex();
-  const place = ([x, y]) => av.setAttribute('transform', `translate(${x - 30},${y - 96})`);
-  av.innerHTML = avatarSVG(P.av, 60).replace('<svg ', '<svg x="0" y="0" ');
+  const place = ([x, y]) => av.setAttribute('transform', `translate(${x - 42},${y - 122})`);
+  av.innerHTML = avatarSVG(P.av, 84).replace('<svg ', '<svg x="0" y="0" ');
   const target = ROUTE[k + 1]; // ROUTE[0] 是入口
   svg.querySelectorAll('.node').forEach(n => {
     const go = () => { const kk = n.dataset.k; if (kk === 'castle') { ALL.every(g => P.done[g.id]) ? cert() : toast2('完成全部 11 關，城堡就會開門！'); } else sheet(+kk); };
@@ -1134,10 +1210,11 @@ function toast2(msg) {
   setTimeout(() => t.classList.add('out'), 1800); setTimeout(() => t.remove(), 2300);
 }
 
-function overlay(inner) {
+function overlay(inner, onClose) {
   const o = el('div', 'veil'); const s = el('div', 'sheet'); s.appendChild(inner); o.appendChild(s);
-  o.addEventListener('click', e => { if (e.target === o) o.remove(); });
-  document.body.appendChild(o); const close = () => o.remove();
+  const close = () => { if (!o.isConnected) return; o.remove(); onClose && onClose(); };
+  o.addEventListener('click', e => { if (e.target === o) close(); });
+  document.body.appendChild(o);
   leaveFns.push(close); return close;
 }
 
@@ -1146,7 +1223,7 @@ function sheet(k) {
   const c = el('div', '');
   c.style.setProperty('--z', g.zone.col);
   c.className = 'lvl';
-  c.innerHTML = `<span class="tag">第 ${k + 1} 關｜${g.zone.name}</span><h2 class="sh">${g.name}</h2><p class="ld">${g.desc}</p><div class="bigstars">${[0, 1, 2].map(i => `<i class="${i < st ? 'on' : ''}" style="--d:${i * .12}s">★</i>`).join('')}</div>${open ? `<p class="lhint">${st === 3 ? '已經拿到滿星了！' : done ? `再挑戰一次，拿到 ${st + 1} 顆星吧！` : '答得越準，星星越多'}</p>` : `<p class="lhint" style="color:var(--bad)">先完成第 ${k} 關「${ALL[k - 1].name}」才能進來喔！</p>`}`;
+  c.innerHTML = `<span class="tag">第 ${k + 1} 關｜${g.zone.name}</span><h2 class="sh">${g.name}</h2><p class="ld">${g.desc}</p><div class="bigstars">${[0, 1, 2].map(i => `<i class="${i < st ? 'on' : ''}" style="--d:${i * .12}s">★</i>`).join('')}</div>${open ? `<p class="lhint">${st === 3 ? '已經拿到滿星了！' : done ? `再挑戰一次，拿到 ${st + 1} 顆星吧！` : '愛心留越多，星星越多'}</p>` : `<p class="lhint" style="color:var(--bad)">先完成第 ${k} 關「${ALL[k - 1].name}」才能進來喔！</p>`}`;
   const x = el('button', 'lx', '✕'); x.setAttribute('aria-label', '關閉'); c.appendChild(x);
   if (open) { const b = el('button', 'next lgo', done ? '再玩一次' : '開始'); c.appendChild(b); b.onclick = () => { close(); enter(g); }; }
   else { const b = el('button', 'next ghost lgo', '知道了'); c.appendChild(b); b.onclick = () => close(); }
@@ -1167,10 +1244,10 @@ function enter(g) {
 function welcome() {
   const w = el('main', 'wrap stage lvl-stage'); app.appendChild(w);
   const c = el('div', 'card res');
-  c.innerHTML = `<h2 style="font-size:32px;font-weight:900;color:var(--c1)">歡迎來到神經遊樂園！</h2><p>我是「小訊」，一顆在神經裡奔跑的訊號。<br>先幫我挑一個顏色，我們一起闖關吧！</p>`;
-  const pv = el('div', 'pv', avatarSVG({ color: AV_COLORS[0][1] }, 140)); c.appendChild(pv);
+  c.innerHTML = `<h2 style="font-size:32px;font-weight:900;color:var(--c1)">歡迎來到神經遊樂園！</h2><p>我是「小訊」，在神經裡幫忙送訊號的小機器人。<br>先幫我挑一個光環顏色，我們一起闖關吧！</p>`;
+  const pv = el('div', 'pv', avatarSVG({ color: AV_COLORS[0][1] }, 180)); c.appendChild(pv);
   const cs = el('div', 'swatches'); let pick = AV_COLORS[0][1];
-  AV_COLORS.forEach(([n, col], i) => { const b = el('button', 'sw' + (i ? '' : ' on'), `<i style="background:${col}"></i>${n}`); b.onclick = () => { pick = col; cs.querySelectorAll('.sw').forEach(x => x.classList.remove('on')); b.classList.add('on'); pv.innerHTML = avatarSVG({ color: col }, 140); }; cs.appendChild(b); });
+  AV_COLORS.forEach(([n, col], i) => { const b = el('button', 'sw' + (i ? '' : ' on'), `<i style="background:${col}"></i>${n}`); b.onclick = () => { pick = col; cs.querySelectorAll('.sw').forEach(x => x.classList.remove('on')); b.classList.add('on'); pv.innerHTML = avatarSVG({ color: col }, 180); }; cs.appendChild(b); });
   c.appendChild(cs);
   const go = el('button', 'next', '進入樂園'); go.style.margin = '18px auto 0'; go.onclick = () => { P.av.color = pick; save(); hub(); howto(); };
   c.appendChild(go); w.appendChild(c);
@@ -1197,7 +1274,7 @@ function shop(tab) {
     coin.innerHTML = `<i class="cn"></i><b>${P.coins}</b>`;
     w.innerHTML = '';
     const top = el('div', 'card shoptop');
-    top.innerHTML = `<div class="pv">${avatarSVG(P.av, 120)}</div><div><b>我的小訊</b><p class="note" style="margin:4px 0 8px">換顏色：</p></div>`;
+    top.innerHTML = `<div class="pv">${avatarSVG(P.av, 150)}</div><div><b>我的小訊</b><p class="note" style="margin:4px 0 8px">換光環顏色：</p></div>`;
     const cs = el('div', 'swatches sm');
     AV_COLORS.forEach(([n, col]) => { const b = el('button', 'sw' + (P.av.color === col ? ' on' : ''), `<i style="background:${col}"></i>${n}`); b.onclick = () => { P.av.color = col; save(); draw(); }; cs.appendChild(b); });
     top.lastElementChild.appendChild(cs);
@@ -1207,12 +1284,12 @@ function shop(tab) {
     const tabs = el('div', 'tabs');
     [['look', '裝飾'], ['gear', '裝備'], ['skill', '技能']].forEach(([id, n]) => { const b = el('button', 'tabb' + (cur === id ? ' on' : ''), n); b.onclick = () => { cur = id; draw(); }; tabs.appendChild(b); });
     w.appendChild(tabs);
-    if (cur === 'skill') w.appendChild(el('p', 'note', '技能可以幫你學習，但用了技能的那一題，不算「第一次就答對」。'));
+    if (cur === 'skill') w.appendChild(el('p', 'note', '卡關的時候，用技能幫自己一把！'));
     const grid = el('div', 'shopgrid');
     SHOP.filter(it => it.cat === cur).forEach(it => {
       const own = !!P.own[it.id], worn = it.slot && (P.av[it.slot] === it.id || (it.slot === 'fx' && P.av.fx === it.id));
       const card = el('div', 'item' + (worn ? ' on' : ''));
-      const pv = it.cat === 'skill' ? `<div class="skicon">${{ hint: '提', cut: '刪', time: '時' }[it.skill]}</div>` : it.slot === 'fx' ? `<div class="pv"><svg viewBox="-40 -40 80 80" width="80" height="80">${[0,1,2,3,4,5,6,7,8,9].map(k => `<line x2="${Math.cos(k * .628) * 30}" y2="${Math.sin(k * .628) * 30}" stroke="${['#ff5ad9', '#3ee8ff', '#ffd23f', '#b6ff5c'][k % 4]}" stroke-width="4" stroke-linecap="round"/>`).join('')}</svg></div>` : `<div class="pv">${avatarSVG(Object.assign({}, P.av, { [it.slot]: it.slot === 'wings' ? 1 : it.id }), 80)}</div>`;
+      const pv = it.cat === 'skill' ? `<div class="skicon">${{ hint: '提', cut: '刪', time: '時' }[it.skill]}</div>` : it.slot === 'fx' ? `<div class="pv"><svg viewBox="-40 -40 80 80" width="80" height="80">${[0,1,2,3,4,5,6,7,8,9].map(k => `<line x2="${Math.cos(k * .628) * 30}" y2="${Math.sin(k * .628) * 30}" stroke="${['#ff5ad9', '#3ee8ff', '#ffd23f', '#b6ff5c'][k % 4]}" stroke-width="4" stroke-linecap="round"/>`).join('')}</svg></div>` : `<div class="pv">${avatarSVG(Object.assign({}, P.av, { [it.slot]: it.slot === 'wings' ? 1 : it.id }), 100)}</div>`;
       card.innerHTML = `${pv}<b>${it.name}</b>${it.note ? `<small>${it.note}</small>` : ''}`;
       const b = el('button', 'buy');
       if (it.cat === 'skill') { b.innerHTML = `<i class="cn"></i>${it.price}　買 1 個`; b.disabled = P.coins < it.price; b.onclick = () => { if (busy) return; P.coins -= it.price; P.inv[it.skill]++; save(); bought(it, `${it.name} +1（現在有 ${P.inv[it.skill]} 個）`); }; }
@@ -1221,7 +1298,7 @@ function shop(tab) {
       card.appendChild(b); grid.appendChild(card);
     });
     w.appendChild(grid);
-    w.appendChild(el('p', 'note', '答題賺神經幣：第一次就答對 +2（重玩 +1），每拿到一顆新的星星 +10。'));
+    w.appendChild(el('p', 'note', '答對題目、拿到新星星，都能賺神經幣！'));
   };
   draw();
 }
@@ -1238,9 +1315,12 @@ function skillbar(c, g, opts) {
   add('hint', '重點卡', () => {
     const info = g.steps.find(s => s.t === 'info') || g.zone.games.flatMap(x => x.steps).find(s => s.t === 'info');
     const d = el('div', ''); d.innerHTML = `<span class="tag">重點卡</span><h2 class="sh">${info.title}</h2><ul>${info.pts.map(p => `<li>${p}</li>`).join('')}</ul>`;
-    const x = el('button', 'next', '知道了'); d.appendChild(x); const close = overlay(d); x.onclick = close;
+    const x = el('button', 'next', '知道了'); d.appendChild(x);
+    const was = PAUSED; if (!was) setPaused(true); // 看重點卡時倒數先停住
+    const close = overlay(d, () => { if (!was) setPaused(false); }); x.onclick = close;
   });
   if (opts.cut) add('cut', '刪去法', b => { if (!opts.cut()) { P.inv.cut++; save(); } b.disabled = true; });
+  if (opts.time) add('time', '時間 +10 秒', b => { opts.time(); toast2('這題多了 10 秒！'); });
   if (bar.children.length) c.appendChild(bar);
 }
 
@@ -1272,12 +1352,12 @@ INFOFIG.g8 = INFOFIG.g9 = INFOFIG.g7;
 
 /* ---------- 怎麼玩 ---------- */
 function howto() {
-  const node = (c, n, lock, star) => `<g transform="translate(${n})"><circle cy="5" r="26" fill="#0b0a22"/><circle r="26" fill="${lock ? '#4a4870' : c}" stroke="#fff" stroke-opacity=".7" stroke-width="2"/>${lock ? '<rect x="-9" y="-4" width="18" height="13" rx="3" fill="#d6d4f0"/><path d="M-5,-4 v-4 a5,5 0 0 1 10,0 v4" stroke="#d6d4f0" stroke-width="3" fill="none"/>' : `<text text-anchor="middle" dominant-baseline="central" font-size="22" font-weight="900" fill="#fff" stroke="#0b0a22" stroke-width="4" paint-order="stroke">${star}</text>`}</g>`;
+  const node = (c, n, lock, star) => `<g transform="translate(${n})"><circle r="25" fill="#0b0a22"/><circle r="25" fill="none" stroke="${lock ? '#5a5880' : c}" stroke-width="4" style="${lock ? '' : `filter:drop-shadow(0 0 6px ${c})`}"/>${lock ? '<rect x="-9" y="-4" width="18" height="13" rx="3" fill="#d6d4f0"/><path d="M-5,-4 v-4 a5,5 0 0 1 10,0 v4" stroke="#d6d4f0" stroke-width="3" fill="none"/>' : `<text text-anchor="middle" dominant-baseline="central" font-size="22" font-weight="900" fill="#fff" stroke="#0b0a22" stroke-width="4" paint-order="stroke">${star}</text>`}</g>`;
   const pages = [
-    `<h2 class="sh">在地圖上闖關</h2><svg viewBox="0 0 320 120" role="img" aria-label="地圖關卡示意"><path d="M40,90 C100,20 200,110 280,40" stroke="#ff5ad9" stroke-width="6" fill="none"/>${node('#3ee8ff', '40,90', 0, 1)}${node('#3ee8ff', '160,66', 0, 2)}${node('#3ee8ff', '280,40', 1)}<text x="40" y="128" fill="#ffd23f" font-size="16" text-anchor="middle">★★★</text><g transform="translate(160,22)">${avatarSVG(P.av, 0).replace(/<svg[^>]*>/, '<g transform="scale(.45)">').replace('</svg>', '</g>')}</g></svg><p>點發光的關卡開始玩。過關後，下一關才會打開，小訊也會跑過去。</p>`,
-    `<h2 class="sh">拿星星、賺神經幣</h2><p class="big2"><span style="color:#ffd23f">★★★</span>　<i class="cn" style="width:30px;height:30px"></i></p><p>第一次就答對越多，星星越多。第一次就答對一題 +2 神經幣，拿到新的星星每顆 +10。</p>`,
-    `<h2 class="sh">到商店打扮小訊</h2><div class="pv">${avatarSVG(Object.assign({}, P.av, { hat: 'hat_crown', wings: 1 }), 110)}</div><p>神經幣可以買帽子、翅膀、滑板，還有「重點卡、刪去法、時間延長」三種技能。</p>`,
-    `<h2 class="sh">答錯沒關係</h2><p>答錯可以再試一次，也會看到說明。用了技能的那一題，就不算「第一次就答對」。</p><p>右上角的 <b>?</b> 可以再看一次這個說明。</p>`
+    `<h2 class="sh">在地圖上闖關</h2><svg viewBox="0 0 320 140" role="img" aria-label="地圖關卡示意"><path d="M40,90 C100,20 200,110 280,40" stroke="#ff5ad9" stroke-width="6" fill="none"/>${node('#3ee8ff', '40,90', 0, 1)}${node('#3ee8ff', '160,66', 0, 2)}${node('#3ee8ff', '280,40', 1)}<g transform="translate(40,122) scale(.8)"><rect x="-42" y="-13" width="84" height="26" rx="13" fill="#0b0a22" stroke="#3ee8ff" stroke-width="2"/>${[-24, 0, 24].map(x => `<path d="${STAR10}" transform="translate(${x},0)" fill="#ffd23f"/>`).join('')}</g>${avatarSVG(P.av, 56).replace('<svg ', '<svg x="132" y="-8" ')}</svg><p>點發光的關卡開始玩。過關後，下一關才會打開，小訊也會跑過去。</p>`,
+    `<h2 class="sh">守住愛心、拿星星</h2><p class="big2"><span style="color:#ff4d6d">♥♥♥</span>　<span style="color:#ffd23f">★★★</span>　<i class="cn" style="width:30px;height:30px"></i></p><p>每關有 3 顆愛心，答錯會少一顆。愛心留越多，星星越多！答對題目還能賺神經幣。</p>`,
+    `<h2 class="sh">到商店打扮小訊</h2><div class="pv">${avatarSVG(Object.assign({}, P.av, { hat: 'hat_crown', wings: 1 }), 140)}</div><p>神經幣可以買帽子、翅膀、滑板，還有「重點卡、刪去法、時間延長」三種技能。</p>`,
+    `<h2 class="sh">答錯沒關係</h2><p>答錯會看到說明，看懂了下次就會答對。</p><p>右上角的 <b>?</b> 可以再看一次這個說明。</p>`
   ];
   const d = el('div', 'howto'); d.style.setProperty('--z', 'var(--c1)'); const close = overlay(d); pager(d, pages, '開始闖關！', () => close());
 }
@@ -1290,7 +1370,18 @@ function play(g, retry) {
   back.onclick = () => hub();
   const hb = el('div', 'hearts');
   const me = el('div', 'barme');
-  bar.append(back, el('h3', '', g.name), me, hb, el('div', 'prog', '<i></i>'));
+  const pz = el('button', 'pausebtn', '<span class="pzbars"><i></i><i></i></span>暫停'); pz.setAttribute('aria-label', '暫停');
+  bar.append(back, el('h3', '', g.name), me, hb, pz, el('div', 'prog', '<i></i>'));
+  const pauseMenu = () => {
+    if (PAUSED || dead) return; setPaused(true);
+    const ov = el('div', 'pauseov'); const box = el('div', 'pausebox', `<div class="pzicon"><span class="pzbars"><i></i><i></i></span></div><h2>暫停中</h2><p>${g.name}</p>`);
+    const go = el('button', 'next', '▶ 繼續玩'), re = el('button', 'next ghost', '↻ 從頭重玩這關'), home = el('button', 'next ghost', '← 回到地圖');
+    const close = () => { ov.remove(); setPaused(false); };
+    go.onclick = close; re.onclick = () => { close(); play(g); }; home.onclick = () => { close(); hub(); };
+    box.append(go, re, home); ov.appendChild(box); document.body.appendChild(ov); leaveFns.push(() => { if (ov.isConnected) close(); });
+  };
+  pz.onclick = pauseMenu;
+  curPause = () => { if (pz.isConnected) pauseMenu(); };
   const w = el('main', 'wrap stage lvl-stage'); app.append(bar, w);
   const steps = g.steps; let got = 0, tot = 0, earn = 0, hearts = 3, dead = false; const miss = [];
   // 重來時跳過一開始的重點卡，直接從第一個遊戲開始
@@ -1300,13 +1391,13 @@ function play(g, retry) {
   drawHearts();
   let moodT = 0;
   const base = () => hearts === 1 ? 'nervous' : '';
-  const mood = (m, ms) => { clearTimeout(moodT); me.innerHTML = avatarSVG(Object.assign({}, P.av, { mood: m || base() }), 50); me.classList.remove('hop', 'droop'); void me.offsetWidth; if (m === 'happy') me.classList.add('hop'); if (m === 'sad') me.classList.add('droop'); if (ms) moodT = setTimeout(() => mood(base()), ms); };
+  const mood = (m, ms) => { clearTimeout(moodT); me.innerHTML = avatarSVG(Object.assign({}, P.av, { mood: m || base() }), 60); me.classList.remove('hop', 'droop'); void me.offsetWidth; if (m === 'happy') me.classList.add('hop'); if (m === 'sad') me.classList.add('droop'); if (ms) moodT = setTimeout(() => mood(base()), ms); };
   mood();
   const fail = why => {
-    dead = true; leave(); bar.querySelector('.prog i').style.width = '0%';
+    dead = true; leave(); bar.querySelector('.prog i').style.width = '0%'; pz.remove(); curPause = null;
     w.innerHTML = '';
-    const c = el('div', 'card res fail', `<div class="failme">${avatarSVG(Object.assign({}, P.av, { mood: 'sad' }), 110)}<span class="fh">💔</span><span class="fcheer">加油！</span></div><h2 style="font-size:28px;font-weight:900;margin:6px 0">愛心用完了！</h2><p>沒關係，再挑戰一次就好。</p>${why ? `<div class="miss"><b>剛剛答錯的觀念：</b><p>${why}</p></div>` : ''}`);
-    const r = el('div', 'row'); r.style.justifyContent = 'center';
+    const c = el('div', 'card res fail', `<div class="failme">${avatarSVG(Object.assign({}, P.av, { mood: 'sad' }), 140)}<span class="fh">💔</span><span class="fcheer">加油！</span></div><h2 style="font-size:28px;font-weight:900;margin:6px 0">愛心用完了！</h2><p>沒關係，再挑戰一次就好。</p>${why ? `<div class="miss"><b>剛剛答錯的觀念：</b><p>${why}</p></div>` : ''}`);
+    const r = el('div', 'row rbtns');
     const home = el('button', 'next ghost', '回到地圖'); home.onclick = () => hub();
     const again = el('button', 'next', '從第一個遊戲重來'); again.onclick = () => play(g, true);
     r.append(home, again); c.appendChild(r); w.appendChild(c); window.scrollTo(0, 0);
@@ -1325,6 +1416,10 @@ function play(g, retry) {
       FX.jolt(hb); mood('sad', 1800);
       if (hearts <= 0) setTimeout(() => { if (!dead) fail(why); }, 700);
     },
+    quick: left => {
+      if (dead || left <= 10000) return; earn += 1;
+      const p = FX.at(); setTimeout(() => FX.float(p.x, p.y - 52, '⚡ 快答 +1', 'qk'), 250);
+    },
     done: () => { if (dead) return; leave(); i++; i < steps.length ? show() : result(); },
     onLeave: f => leaveFns.push(f)
   };
@@ -1333,6 +1428,7 @@ function play(g, retry) {
     R[steps[i].t](w, steps[i], ctx); window.scrollTo(0, 0);
   };
   const result = () => {
+    pz.remove(); curPause = null;
     bar.querySelector('.prog i').style.width = '100%';
     const st = Math.max(1, hearts); // 剩幾顆愛心就拿幾顆星
     const old = P.stars[g.id] || 0, bonus = Math.max(0, st - old) * 10;
@@ -1340,7 +1436,11 @@ function play(g, retry) {
     if (CLOUD) CLOUD.submitScore(totalStars(), 0);
     const unlocked = !wasDone && k < ALL.length - 1 ? `第 ${k + 2} 關「${ALL[k + 1].name}」` : !wasDone ? '結業城堡' : '';
     w.innerHTML = '';
-    const c = el('div', 'card res', `<div class="restop"><div class="resme">${avatarSVG(Object.assign({}, P.av, { mood: 'happy' }), 72)}</div><div class="stars">${[0, 1, 2].map(n => `<i class="${n < st ? 'on' : ''}" style="--d:${(.2 + n * .35).toFixed(2)}s">${n < st ? '★' : '☆'}</i>`).join('')}</div></div><h2 style="font-size:28px;font-weight:900;margin:8px 0">${g.name} 完成！</h2><p>剩下愛心 ${'♥'.repeat(hearts)}${'♡'.repeat(3 - hearts)}（剩幾顆就拿幾顆星）</p><p>第一次就答對 ${got} / ${tot} 題</p><p class="gain">獲得神經幣 +${earn + bonus}${bonus ? `（含新星星獎勵 ${bonus}）` : ''}</p>${unlocked ? `<p style="color:var(--c3);font-weight:900">解鎖：${unlocked}！</p>` : ''}`);
+    const cheer = st === 3 ? '完美過關！' : st === 2 ? '漂亮過關！' : '過關！';
+    const c = el('div', 'card res win', `<div class="clr"><span>${cheer}</span></div><div class="restop"><div class="resme">${avatarSVG(Object.assign({}, P.av, { mood: 'happy' }), 112)}</div><div class="stars">${[0, 1, 2].map(n => `<i class="${n < st ? 'on' : ''}" style="--d:${(.35 + n * .35).toFixed(2)}s">${n < st ? '★' : '☆'}</i>`).join('')}</div></div><h2 class="rname">${g.name}</h2><div class="rchips"><div class="rchip"><small>剩下愛心</small><b class="rh">${'♥'.repeat(hearts)}<s>${'♥'.repeat(3 - hearts)}</s></b></div><div class="rchip"><small>一次就答對</small><b>${got}<em>/${tot}</em></b></div><div class="rchip coin"><small>神經幣</small><b>+<span class="cnt">0</span></b></div></div>${unlocked ? `<div class="unlock">🔓 解鎖 ${unlocked}</div>` : ''}`);
+    const cnt = c.querySelector('.cnt'), gainAll = earn + bonus, t0 = performance.now();
+    const tick = t => { const f = Math.min(1, (t - t0 - 900) / 700); cnt.textContent = Math.max(0, Math.round(gainAll * f)); if (f < 1 && c.isConnected) requestAnimationFrame(tick); };
+    if (RM) cnt.textContent = gainAll; else requestAnimationFrame(tick);
     const uniq = [...new Set(miss)];
     if (uniq.length) {
       c.insertAdjacentHTML('beforeend', `<div class="miss"><b>要再複習的觀念：</b><ul>${uniq.slice(0, 2).map(m => `<li>${m}</li>`).join('')}</ul></div>`);
@@ -1353,11 +1453,11 @@ function play(g, retry) {
         c.querySelector('.miss').appendChild(all);
       }
     }
-    const r = el('div', 'row'); r.style.justifyContent = 'flex-end';
+    const r = el('div', 'row rbtns');
     const again = el('button', 'next ghost', '再玩一次'); again.onclick = () => play(g);
     const home = el('button', 'next', '回到地圖'); home.onclick = () => hub(wasDone ? null : k);
     r.append(again, home); c.appendChild(r); w.appendChild(c);
-    me.innerHTML = avatarSVG(Object.assign({}, P.av, { mood: 'happy' }), 50);
+    me.innerHTML = avatarSVG(Object.assign({}, P.av, { mood: 'happy' }), 60);
     setTimeout(() => { if (c.isConnected) FX.confetti(); }, 300);
   };
   show();
@@ -1379,7 +1479,7 @@ function cert() {
   bar.append(back, el('h3', '', '全破結算')); const w = el('main', 'wrap stage'); app.append(bar, w);
   const max = ALL.length * 3, total = ALL.reduce((a, g) => a + (P.stars[g.id] || 0), 0), rk = rankOf(total, max);
   const c = el('div', 'card endcard');
-  c.innerHTML = `<div class="endtop"><div class="endme">${avatarSVG(Object.assign({}, P.av, { mood: 'happy' }), 96)}</div><div><p class="endk">STAGE CLEAR</p><h2 class="endh">神經遊樂園 全破！</h2></div></div>
+  c.innerHTML = `<div class="endtop"><div class="endme">${avatarSVG(Object.assign({}, P.av, { mood: 'happy' }), 124)}</div><div><p class="endk">STAGE CLEAR</p><h2 class="endh">神經遊樂園 全破！</h2></div></div>
     <div class="endgrid">${ALL.map((g, k) => { const st = P.stars[g.id] || 0; return `<div class="eb" style="--d:${(.15 + k * .12).toFixed(2)}s;--zc:${g.zone.colHex}"><b>${k + 1}</b><span>${g.name}</span><i>${'★'.repeat(st)}<u>${'★'.repeat(3 - st)}</u></i></div>`; }).join('')}</div>
     <div class="endstats"><div><small>總星星</small><b class="cnt">0</b><em>/ ${max}</em></div><div><small>神經幣</small><b>${P.coins || 0}</b></div><div class="rk ${rk.tier}"><small>獲得稱號</small><b>${rk.medal} ${rk.name}</b></div></div>`;
   const r = el('div', 'row'); r.style.justifyContent = 'center';
@@ -1411,7 +1511,7 @@ function cert() {
     const zs = ZONES.map(z => { const got = z.games.reduce((a, g) => a + (P.stars[g.id] || 0), 0); return `<div class="zm" style="--zc:${z.colHex}"><b>${z.name}</b><span>★ ${got} / ${z.games.length * 3}</span></div>`; }).join('');
     const c2 = el('div', 'cert2 ' + rk.tier);
     c2.innerHTML = `<div class="c2in"><p class="c2k">🏆 成就解鎖</p>
-      <div class="c2me">${avatarSVG(Object.assign({}, P.av, { mood: 'happy' }), 110)}</div>
+      <div class="c2me">${avatarSVG(Object.assign({}, P.av, { mood: 'happy' }), 140)}</div>
       <p class="c2rank">${rk.medal} ${rk.name}</p><p class="c2sub">${rk.sub}稱號</p>
       <p class="c2to">頒給　<b>${escH(who.cls)}${who.cls ? ' 班' : ''} ${escH(who.num)}${who.num ? ' 號' : ''}　${escH(who.nm)}</b></p>
       <p class="c2msg">闖過神經遊樂園全部 ${ALL.length} 關，收集了 <b>★ ${total}</b> 顆星星！</p>
@@ -1472,11 +1572,13 @@ function certImage(who, rk, total, ds) {
     const close = overlay(box); const x = el('button', 'next ghost', '關閉'); x.onclick = () => close(); box.appendChild(x);
   };
   // 畫小訊
-  const img = new Image();
-  img.onload = () => { g.drawImage(img, W / 2 - 150, 190, 300, 288); done(); };
-  img.onerror = done;
-  const svg = avatarSVG(Object.assign({}, P.av, { mood: 'happy' }), 300).replace('<svg ', '<svg xmlns="http://www.w3.org/2000/svg" ');
-  img.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg);
+  // 小訊：先畫圖片（依顏色調色），再疊配件
+  const av = Object.assign({}, P.av, { mood: 'happy' }), L = avatarLayers(av), X = W / 2 - 150, Y = 186, S = 300 / 380;
+  const layer = (body, cb) => { if (!body) return cb(); const im = new Image(); im.onload = () => { g.drawImage(im, X, Y, 300, 300); cb(); }; im.onerror = cb; im.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="-30 -30 380 380" width="300" height="300">${body}</svg>`); };
+  const bot = new Image();
+  bot.onload = () => { layer(L.back, () => { g.save(); g.drawImage(bot, X + 30 * S, Y + 30 * S, 320 * S, 320 * S); g.restore(); layer(L.front, done); }); };
+  bot.onerror = done;
+  bot.src = botSrc('happy');
 }
 
 /* ---------- 開場登入畫面 ---------- */

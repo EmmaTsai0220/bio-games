@@ -1,4 +1,4 @@
-/* 成長人生：遊戲引擎 */
+/* 人體 RPG：轉大人任務（原名成長人生）：遊戲引擎 */
 {
 const D = window.GAME_DATA;
 const $ = (s, r = document) => r.querySelector(s);
@@ -50,7 +50,7 @@ const level = () => Math.floor(S.xp / 60) + 1;
 /* 升級獎勵：稱號＋角色配件（只改外觀，不影響答題） */
 const RANKS = [
   { lv: 1, t: '新生寶寶' },
-  { lv: 2, t: '好奇寶寶', acc: 'clip', an: '髮夾' },
+  { lv: 2, t: '好奇寶寶', acc: 'clip', an: '髮飾' },
   { lv: 3, t: '反射小學徒', acc: 'scarf', an: '圍巾' },
   { lv: 4, t: '神經探險家', acc: 'cap', an: '帽子' },
   { lv: 5, t: '激素見習生', acc: 'badge', an: '徽章' },
@@ -64,13 +64,14 @@ const rankOf = lv => RANKS.filter(r => r.lv <= lv).pop();
 const nextRank = lv => RANKS.find(r => r.lv > lv);
 const accOf = lv => RANKS.filter(r => r.lv <= lv && r.acc).map(r => r.acc);
 const ACC = {
-  clip:   { n: '髮夾', vs: ['星星', '愛心', '蝴蝶結'] },
+  clip:   { n: '髮飾', vs: ['髮箍', '愛心夾', '蝴蝶結'] },
   scarf:  { n: '圍巾', vs: ['紅色', '藍色', '綠色'] },
   cap:    { n: '帽子', hat: 1, vs: ['探險帽', '毛帽', '草帽'] },
   badge:  { n: '徽章', vs: ['橘色', '藍色', '綠色'] },
   cape:   { n: '披風', vs: ['紅色', '紫色', '藍色'] },
   crown:  { n: '王冠', hat: 1, vs: ['金色王冠', '銀色王冠', '花圈'] },
   mortar: { n: '博士帽', hat: 1, vs: ['黑色', '藍色', '紅色'] },
+  glasses: { n: '眼鏡', hidden: 1, vs: ['圓框眼鏡', '墨鏡', '愛心眼鏡'] },
 };
 // 衣櫃狀態：S.wear[k] = { v: 樣式, on: 有沒有戴 }；帽子一次只戴一頂（S.hat）
 function wearInit() {
@@ -80,7 +81,8 @@ function wearInit() {
 }
 function wornAcc() {
   wearInit();
-  return accOf(level()).filter(k => ACC[k].hat ? S.hat === k : S.wear[k].on).map(k => ({ k, v: S.wear[k].v }));
+  const ks = accOf(level()); if (S.hid && S.hid.length && S.wear.glasses) ks.push('glasses');
+  return ks.filter(k => ACC[k].hat ? S.hat === k : S.wear[k].on).map(k => ({ k, v: S.wear[k].v }));
 }
 const clampStat = v => Math.max(0, Math.min(10, v));
 
@@ -102,12 +104,21 @@ function record(tag, ok, vis = ok) {
   hud();
   if (level() > lv0) levelUp();
 }
-function levelUp() {
+function levelUp() { // 先記下來，等整段互動結束、回到地圖再慶祝
   const lv = level(), r = RANKS.find(x => x.lv === lv);
-  extraInit(); if (S.hp < HP_MAX) { S.hp = HP_MAX; setTimeout(() => toast('升級了，體力全部恢復！'), 1800); }
-  FX.banner(`Lv ${lv}　升級！`, r ? `新稱號「${r.t}」${r.acc ? `，獲得${r.an}！等一下可以選樣式` : ''}` : `${S.name} 越來越厲害了！`, 'lv'); FX.confetti(r ? 60 : 40);
-  if (r && r.acc) { wearInit(); S.pendAcc.push(r.acc); save(); }
-  const el = $('#hud-lv'); el.classList.remove('pulse'); void el.offsetWidth; el.classList.add('pulse');
+  extraInit(); S.hp = HP_MAX;
+  S.pendLv = S.pendLv || []; if (!S.pendLv.includes(lv)) S.pendLv.push(lv);
+  if (r && r.acc) { wearInit(); S.pendAcc.push(r.acc); }
+  save();
+}
+async function showLevelUps() {
+  while (S.pendLv && S.pendLv.length) {
+    const lv = S.pendLv.shift(), r = RANKS.find(x => x.lv === lv); save();
+    FX.banner(`Lv ${lv}　升級！`, r ? `新稱號「${r.t}」${r.acc ? `，獲得${r.an}！` : ''}` : `${S.name} 越來越厲害了！`, 'lv'); FX.confetti(r ? 60 : 40);
+    const el = $('#hud-lv'); el.classList.remove('pulse'); void el.offsetWidth; el.classList.add('pulse');
+    setTimeout(() => toast('升級了，體力全部恢復！'), 900);
+    await sleep(2100);
+  }
 }
 
 
@@ -124,25 +135,45 @@ function hpLose() {
   if (!S.hp) setTimeout(() => toast('體力用完了！做完這個任務後，先在這一站找食物補充。'), 1200);
 }
 function hpHTML() { return Array.from({ length: HP_MAX }, (_, i) => `<i class="${i < S.hp ? 'on' : ''}"></i>`).join(''); }
+/* 找「邊邊角角」的格子：不在起點、各個人物、出口之間的最短路線上，旁邊越多牆越好 */
+function sideSpots(st, n, seed0, avoid = []) {
+  let seed = seed0 >>> 0;
+  const rnd = () => (seed = (seed * 1103515245 + 12345) >>> 0) / 4294967296;
+  const ok = (x, y) => x >= 0 && y >= 0 && x < W && y < H && !SOLID.has(st.map[y][x]) && !st.npcs.some(q => q.x === x && q.y === y);
+  const N4 = [[1, 0], [-1, 0], [0, 1], [0, -1]];
+  const bfs = src => { const d = st.map.map(r => [...r].map(() => Infinity)), q = [];
+    src.forEach(([x, y]) => { d[y][x] = 0; q.push([x, y]); });
+    for (let i = 0; i < q.length; i++) { const [x, y] = q[i]; for (const [dx, dy] of N4) { const a = x + dx, b = y + dy; if (ok(a, b) && d[b][a] > d[y][x] + 1) { d[b][a] = d[y][x] + 1; q.push([a, b]); } } }
+    return d; };
+  const groups = [[st.start]];
+  st.npcs.forEach(q => { const g = N4.map(([dx, dy]) => [q.x + dx, q.y + dy]).filter(([x, y]) => ok(x, y)); if (g.length) groups.push(g); });
+  const ex = []; st.map.forEach((r, y) => [...r].forEach((c, x) => { if (c === 'X') ex.push([x, y]); })); if (ex.length) groups.push(ex);
+  const D = groups.map(bfs), route = new Set();
+  for (let i = 0; i < groups.length; i++) for (let j = i + 1; j < groups.length; j++) {
+    const best = Math.min(...groups[j].map(([x, y]) => D[i][y][x])); if (!isFinite(best)) continue;
+    st.map.forEach((r, y) => [...r].forEach((_, x) => { if (D[i][y][x] + D[j][y][x] === best) route.add(x + ',' + y); }));
+  }
+  const near = (x, y, k) => { for (let dy = -k; dy <= k; dy++) for (let dx = -k; dx <= k; dx++) if (Math.abs(dx) + Math.abs(dy) <= k && route.has((x + dx) + ',' + (y + dy))) return true; return false; };
+  const cand = [];
+  st.map.forEach((r, y) => [...r].forEach((c, x) => {
+    if (c === 'X' || !ok(x, y) || !isFinite(D[0][y][x])) return;
+    if (st.npcs.some(q => Math.abs(q.x - x) + Math.abs(q.y - y) < 2) || avoid.some(f => Math.abs(f.x - x) + Math.abs(f.y - y) < 3)) return;
+    const onR = route.has(x + ',' + y);
+    let wall = 0; for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) if ((dx || dy) && !ok(x + dx, y + dy)) wall++;
+    cand.push({ x, y, sc: wall + (onR ? -20 : near(x, y, 1) ? 0 : 3) + rnd() * 2 });
+  }));
+  cand.sort((a, b) => b.sc - a.sc);
+  const list = [];
+  for (const c of cand) { if (list.length >= n) break; if (list.every(f => Math.abs(f.x - c.x) + Math.abs(f.y - c.y) >= 5)) list.push({ x: c.x, y: c.y }); }
+  return list;
+}
 // 每一站藏 2 個食物，位置用站名當種子，每次都一樣
 const FOODS = { s1: ['🍼', '奶', '喝了'], s2: ['🍌', '香蕉'], s3: ['🍙', '飯糰'], s7: ['🍎', '蘋果'], s4: ['🍌', '香蕉'], sL: ['🍙', '飯糰'], s5: ['🍞', '麵包'], s6: ['🍱', '便當'], s8: ['🌽', '烤玉米'], s9: ['🥪', '三明治'], s10: ['🍠', '地瓜'] };
 let foodCache = { id: '', list: [] };
 function foodSpots() {
   const st = stage();
   if (foodCache.id === st.id) return foodCache.list;
-  let seed = [...st.id].reduce((a, c) => a * 31 + c.charCodeAt(0), 7) >>> 0;
-  const rnd = () => (seed = (seed * 1103515245 + 12345) >>> 0) / 4294967296;
-  const [sx, sy] = st.start, cand = [];
-  st.map.forEach((row, y) => [...row].forEach((ch, x) => {
-    if (ch === 'X' || !walkable(x, y) || Math.abs(x - sx) + Math.abs(y - sy) < 3) return;
-    if (st.npcs.some(n => Math.abs(n.x - x) + Math.abs(n.y - y) < 2)) return;
-    cand.push([x, y]);
-  }));
-  const list = [];
-  while (list.length < 2 && cand.length) {
-    const [x, y] = cand.splice(Math.floor(rnd() * cand.length), 1)[0];
-    if (list.every(f => Math.abs(f.x - x) + Math.abs(f.y - y) >= 4)) list.push({ x, y, k: st.id + ':' + list.length });
-  }
+  const list = st.noWalk ? [] : sideSpots(st, 2, [...st.id].reduce((a, c) => a * 31 + c.charCodeAt(0), 7)).map((f, i) => ({ ...f, k: st.id + ':' + i }));
   foodCache = { id: st.id, list };
   return list;
 }
@@ -169,6 +200,56 @@ async function eatFood(f, gift) {
       <div class="fflow"><span>食物消化後<br>變成葡萄糖</span><b>→</b><span>血糖上升</span><b>→</b><span>細胞用葡萄糖<br>產生能量</span><b>→</b><span class="up">體力 +${S.hp - before}</span></div>
       <div class="hpbig">${hpHTML()}</div><button class="btn go">好，繼續冒險</button>`, 'mini');
     const r = $('.food-ic', card).getBoundingClientRect(); FX.burst(r.left + r.width / 2, r.top + r.height / 2, { n: 18, colors: ['#fff3a0', '#ffd27a', '#ff8aa0'], speed: 240 });
+    await waitClick('.go'); closeOv();
+  } finally { busy = false; }
+}
+
+/* ---------- 機會命運：地圖上看不見的格子，走過去才觸發 ---------- */
+const CHANCE = [
+  { good: 1, ic: '😴', t: '睡得飽飽的', d: '熟睡時生長激素分泌比較多，起床精神很好。', fx: '走路變快（這一站）', act: () => { S.buff = { st: S.stage, sp: 1.3, t: '精神很好：睡飽了，走路變快' }; } },
+  { good: 1, ic: '💧', t: '口渴時喝了一杯水', d: '身體的水分回到剛好的範圍，舒服多了。', fx: '體力 +1', act: () => { S.hp = Math.min(HP_MAX, S.hp + 1); } },
+  { good: 1, ic: '👓', t: '撿到一副眼鏡！', d: '這是機會命運才拿得到的配件，可以在「能力」→「衣櫃」戴上。', fx: '獲得隱藏配件', acc: 1 },
+  { good: 0, ic: '🥱', t: '昨晚太晚睡', d: '睡不夠，注意力下降、反應變慢。', fx: '走路變慢（這一站）', act: () => { S.buff = { st: S.stage, sp: .7, t: '沒睡飽：反應變慢，走路變慢' }; } },
+  { good: 0, ic: '🥤', t: '一口氣喝完一大杯含糖飲料', d: '血糖一下子衝高，胰島素把它降下來後，反而覺得累。', fx: '體力 −1', act: () => { if (S.hp > 1) S.hp--; } },
+];
+let chanceCache = { id: '', list: [] };
+function chanceSpots() {
+  const st = stage();
+  if (chanceCache.id === st.id) return chanceCache.list;
+  const list = [];
+  if (!st.noWalk) {
+    sideSpots(st, 1, [...st.id].reduce((a, c) => a * 37 + c.charCodeAt(0), 11), foodSpots()).forEach((f, i) => list.push({ ...f, k: st.id + ':c' + i }));
+  }
+  chanceCache = { id: st.id, list };
+  return list;
+}
+const chanceAt = (x, y) => chanceSpots().find(f => f.x === x && f.y === y && !(S.chance && S.chance[f.k]));
+async function encounterFX() {
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  const el = document.createElement('div'); el.id = 'enc';
+  el.innerHTML = Array.from({ length: 8 }, (_, i) => `<i style="top:${i * 12.5}%;transform-origin:${i % 2 ? 'right' : 'left'}"></i>`).join('');
+  document.body.appendChild(el);
+  await sleep(1050);
+  setTimeout(() => el.remove(), 400); el.classList.add('out');
+}
+async function triggerChance(f) {
+  busy = true;
+  try {
+    S.chance = S.chance || {}; S.chance[f.k] = 1;
+    S.hid = S.hid || [];
+    let pool = CHANCE.filter(c => !c.acc || S.hid.length < 3);
+    const c = pool[Math.floor(Math.random() * pool.length)];
+    let extra = '';
+    if (c.acc) {
+      const v = [0, 1, 2].filter(i => !S.hid.includes(i))[0]; S.hid.push(v);
+      S.wear = S.wear || {}; S.wear.glasses = { v, on: true };
+      extra = `<p class="chance-acc">獲得「${ACC.glasses.vs[v]}」！</p><canvas class="ch-cv" width="120" height="150"></canvas>`;
+    } else c.act();
+    save(); hud();
+    await encounterFX();
+    openOv(`<p class="kicker">${c.good ? '機會' : '命運'}</p><div class="chance ${c.good ? 'good' : 'bad'}"><div class="ch-ic">${c.ic}</div><h2 class="q ctr">${c.t}</h2><p>${c.d}</p>${extra}<div class="ch-fx">${c.fx}</div></div><div class="row"><button class="btn go">繼續</button></div>`, 'mini chance-win');
+    if (c.acc) drawLook($('.ch-cv', card), playerLook(), stage().age < 5 ? 7 : 5);
+    if (c.good) FX.confetti(30); else setMood('sad');
     await waitClick('.go'); closeOv();
   } finally { busy = false; }
 }
@@ -229,7 +310,7 @@ async function reviewRun(todo) {
       const need = it.a.length, sel = [];
       const grp = sys => S.skills.filter(id => D.SKILLS[id].sys === sys).map(id => `<button class="skill ${sys}" data-id="${id}"><span>${esc(skillName(id))}</span><small>${esc(glandName(id))}</small></button>`).join('');
       openOv(`${head}<p class="muted">${need > 1 ? `選 ${need} 個招式${it.seq ? '（注意先後順序）' : ''}，再按「確認」。` : '選出正確的招式。'}</p>
-        <div class="skills"><div class="sg"><h3 class="neuro-t">神經系統</h3><div class="sgrid">${grp('neuro')}</div></div>${S.skills.some(id => D.SKILLS[id].sys === 'endo') ? `<div class="sg"><h3 class="endo-t">內分泌系統</h3><div class="sgrid">${grp('endo')}</div></div>` : ''}</div>
+        <div class="skills${S.skills.some(id => D.SKILLS[id].sys === 'endo') ? ' both' : ''}"><div class="sg"><h3 class="neuro-t">神經系統</h3><div class="sgrid">${grp('neuro')}</div></div>${S.skills.some(id => D.SKILLS[id].sys === 'endo') ? `<div class="sg"><h3 class="endo-t">內分泌系統</h3><div class="sgrid">${grp('endo')}</div></div>` : ''}</div>
         <div class="fb" hidden></div><div class="row"><button class="btn" id="wb-ok" hidden>確認</button></div>`, 'mini battle-rev');
       await new Promise(res => {
         card.querySelectorAll('.skill').forEach(b => b.addEventListener('click', () => {
@@ -403,7 +484,6 @@ function draw() {
   ctx.clearRect(0, 0, cv.width, cv.height);
   drawBg(st, th, open);
   drawMapFx(open);
-  drawFood();
   // 人物依 y 排序
   const ents = st.npcs.filter(npcVisible).map(n => ({ y: n.y, f: () => {
     if (n.kind === 'obj') drawObj(n, n.x, n.y);
@@ -411,10 +491,10 @@ function draw() {
     else { const lk = { ...LOOKS[n.kind] }; const kid = n.kind === 'kid'; if (kid) { lk.shirt = KID_SHIRTS[(n.x + n.y) % 4]; lk.style = (n.x + n.y) % 2 ? 1 : 0; } drawPerson(n.x * ts + ts / 2, n.y * ts + ts, lk, kid ? st.age : 35, kid ? ((n.x + n.y) % 2 ? 'f' : 'm') : NPC_G[n.kind], 'down', false); }
     if (npcPending(n)) {
       const tall = n.kind !== 'obj' && n.kind !== 'boss' && !(n.kind === 'kid' && stage().age < 12);
-      const bx = n.x * ts + ts / 2, by = n.y * ts - ts * (tall ? .66 : .32) + Math.sin(tick / 8) * 2;
+      const bx = n.x * ts + ts / 2, by = n.y * ts - ts * (tall ? .66 : n.kind === 'obj' ? .1 : .32) + Math.sin(tick / 8) * 2;
       R(bx - ts * .14, by - ts * .2, ts * .28, ts * .34, n.life ? '#3b7ddd' : '#ff6b4a');
       ctx.fillStyle = '#fff'; ctx.font = `900 ${Math.round(ts * .26)}px sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-      ctx.fillText(n.life ? '?' : '!', bx, by - ts * .03);
+      { const ch = n.life ? '?' : '!'; ctx.textBaseline = 'alphabetic'; const m = ctx.measureText(ch); ctx.fillText(ch, bx, by - ts * .03 + (m.actualBoundingBoxAscent - m.actualBoundingBoxDescent) / 2); }
     }
   } }));
   ents.push({ y: player.fy, f: () => {
@@ -472,6 +552,7 @@ function drawEmote(x, y) {
 function statuses() {
   if (!S) return [];
   const st = [], bs = S.bs || 90, k = S.stats;
+  if (S.buff && S.buff.st === S.stage) st.push({ id: S.buff.sp > 1 ? 'fit' : 'tired', t: S.buff.t, sp: S.buff.sp });
   if (bsOn() && bs < BS_LO) st.push({ id: 'low', t: '頭暈、冒冷汗：血糖偏低', sp: .7 });
   else if (bsOn() && bs > BS_HI) st.push({ id: 'high', t: '昏昏欲睡：剛吃完大餐，血糖偏高', sp: .85 });
   if (stage().age >= 9) {
@@ -534,6 +615,7 @@ function moveStep() {
   if (Math.abs(dx) + Math.abs(dy) <= sp) {
     player.fx = player.x = tx; player.fy = player.y = ty; player.path.shift();
     const fd = !busy && foodAt(tx, ty); if (fd) { player.path = []; player.onArrive = null; eatFood(fd); return; }
+    const cf = !busy && chanceAt(tx, ty); if (cf) { player.path = []; player.onArrive = null; triggerChance(cf); return; }
     if (!player.path.length && player.onArrive) { const f = player.onArrive; player.onArrive = null; f(); }
   } else {
     player.dir = Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? 'right' : 'left') : (dy > 0 ? 'down' : 'up');
@@ -599,6 +681,38 @@ let toastT;
 function toast(t) { const el = $('#toast'); el.textContent = t; el.hidden = false; clearTimeout(toastT); toastT = setTimeout(() => el.hidden = true, 2600); }
 
 /* ---------- 對話框 ---------- */
+
+/* ---------- 中文換行：以「詞」為單位，不把詞拆開，標點不放行首 ---------- */
+const SEG = typeof Intl !== 'undefined' && Intl.Segmenter ? new Intl.Segmenter('zh-Hant', { granularity: 'word' }) : null;
+const NO_START = /^[，。、！？；：）」』】》…—～％,.!?;:)\]%]/, NO_END = /[（「『【《(\[]$/;
+const segWords = t => SEG ? [...SEG.segment(t)].map(s => s.segment) : [...t];
+const canBreakBefore = (a, b) => !NO_START.test(b) && !NO_END.test(a);
+let wbrBusy = false;
+function wbrify(root) {
+  if (!SEG || wbrBusy) return;
+  wbrBusy = true;
+  try {
+    const w = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, { acceptNode: n => (n.parentElement && !n.parentElement.closest('svg,script,style,textarea,canvas,#dlg-text') && /[一-鿿].*[一-鿿]/.test(n.data)) ? 1 : 2 });
+    const list = []; while (w.nextNode()) list.push(w.currentNode);
+    for (const n of list) {
+      const parts = segWords(n.data);
+      if (parts.length < 2) continue;
+      const frag = document.createDocumentFragment();
+      let buf = parts[0];
+      for (let k = 1; k < parts.length; k++) {
+        if (canBreakBefore(parts[k - 1], parts[k])) { frag.appendChild(document.createTextNode(buf)); frag.appendChild(document.createElement('wbr')); buf = parts[k]; }
+        else buf += parts[k];
+      }
+      frag.appendChild(document.createTextNode(buf));
+      n.replaceWith(frag);
+    }
+  } finally { wbrBusy = false; }
+}
+{
+  const mo = new MutationObserver(ms => { const roots = new Set(ms.map(m => m.target.nodeType === 1 ? m.target : m.target.parentElement).filter(Boolean)); mo.disconnect(); roots.forEach(wbrify); watch(); });
+  const watch = () => ['#ov-card', '#todo', '#toast', '#hud-st'].forEach(s => { const el = document.querySelector(s); if (el) mo.observe(el, { childList: true, subtree: true, characterData: true }); });
+  watch();
+}
 const dlg = $('#dlg');
 function say(who, text) {
   return new Promise(res => {
@@ -606,11 +720,14 @@ function say(who, text) {
     $('#dlg-who').textContent = who; $('#dlg-who').hidden = !who;
     const full = fill(text), body = $('#dlg-text');
     let i = 0, done = false;
-    body.textContent = '';
-    const iv = setInterval(() => { i += 2; body.textContent = full.slice(0, i); if (i >= full.length) { clearInterval(iv); done = true; } }, 22);
+    // 先排好整段（以詞為單位換行），再一個詞一個詞顯示，版面不會跳動
+    const words = segWords(full);
+    body.innerHTML = words.map((w, k) => (k && canBreakBefore(words[k - 1], w) ? '<wbr>' : '') + `<span class="tw">${esc(w)}</span>`).join('');
+    const sp = body.querySelectorAll('.tw');
+    const iv = setInterval(() => { for (let n = 0; n < 2 && i < sp.length; n++) sp[i++].classList.add('on'); if (i >= sp.length) { clearInterval(iv); done = true; } }, 40);
     const next = e => {
       e.preventDefault();
-      if (!done) { clearInterval(iv); body.textContent = full; done = true; return; }
+      if (!done) { clearInterval(iv); sp.forEach(s => s.classList.add('on')); done = true; return; }
       dlg.removeEventListener('pointerup', next); document.removeEventListener('keydown', key);
       dlg.hidden = true; res();
     };
@@ -683,6 +800,40 @@ async function quiz(s) {
   await waitClick('.go'); closeOv();
 }
 
+
+/* 傳導路徑圖：藍色＝刺激到中樞（傳入），紅色＝中樞到動器（傳出）。座標是原圖 802×1961
+   dots：[x, y, 名稱, 文字方向, 出現時機(0 起點/1 藍線到/2 紅線途中/3 紅線到), 角色] */
+const NPATH = {
+  grasp: { s: [[722, 1110], [655, 820], [585, 545], [398, 545]], m: [[398, 585], [565, 585], [625, 835], [690, 1125]],
+    dots: [[722, 1110, '手心', 'e', 0, '受器'], [398, 565, '脊髓', 'e', 1, '中樞'], [645, 900, '手部肌肉', 'e', 3, '動器']] },
+  drive: { s: [[528, 222], [470, 190], [400, 140]], m: [[395, 160], [395, 320], [395, 1060], [330, 1160], [305, 1500], [295, 1860]],
+    dots: [[528, 222, '眼', 's', 0, '受器'], [400, 140, '大腦', 'e', 1, '中樞'], [395, 700, '脊髓', 'e', 2, ''], [300, 1300, '腿部肌肉', 'e', 3, '動器']] },
+};
+function nerveFig(k) {
+  return `<div class="ofig"><svg viewBox="0 0 802 1961" class="nfig" data-k="${k}"><image href="img/nerve-body.png" x="0" y="0" width="802" height="1961"/><g class="npath"></g></svg>
+    <p class="nleg"><span><i class="s"></i>刺激 → 中樞</span><span><i class="m"></i>中樞 → 動器</span></p><button class="btn small nreplay" type="button">再看一次</button></div>`;
+}
+let nerveRun = 0;
+async function drawNerve(k) {
+  const P = NPATH[k], svg = card.querySelector('.nfig'); if (!P || !svg) return;
+  const run = ++nerveRun, live = () => run === nerveRun && svg.isConnected;
+  const pts = a => a.map(p => p.join(',')).join(' ');
+  const g = svg.querySelector('.npath');
+  g.innerHTML = `<polyline class="ns" points="${pts(P.s)}"/><polyline class="nm" points="${pts(P.m)}"/>
+    ${P.dots.map(([x, y, t, a, w, r]) => { const tx = a === 'e' ? x - 30 : x + 30, an = a === 'e' ? 'end' : 'start';
+      return `<g class="nd" data-w="${w}"><circle cx="${x}" cy="${y}" r="16"/><text x="${tx}" y="${y + 14}" text-anchor="${an}">${t}${r ? `<tspan class="nr r${w}" x="${tx}" dy="58">${r}</tspan>` : ''}</text></g>`; }).join('')}`;
+  const [a, b] = g.querySelectorAll('polyline');
+  for (const el of [a, b]) { const L = el.getTotalLength(); el.style.transition = 'none'; el.style.strokeDasharray = L; el.style.strokeDashoffset = L; }
+  const show = w => g.querySelectorAll(`.nd[data-w="${w}"]`).forEach(d => d.classList.add('on'));
+  a.getBoundingClientRect(); a.style.transition = b.style.transition = '';
+  await sleep(150); if (!live()) return; show(0);
+  await sleep(450); if (!live()) return; a.style.strokeDashoffset = 0;
+  await sleep(950); if (!live()) return; show(1);
+  await sleep(450); if (!live()) return; b.style.strokeDashoffset = 0;
+  await sleep(450); if (!live()) return; show(2);
+  await sleep(500); if (!live()) return; show(3);
+}
+
 /* ---------- 拖拉字卡：排出傳導路徑 ---------- */
 async function orderCards(s) {
   const all = s.seq.map((t, i) => ({ t, i })).concat((s.extra || []).map((t, k) => ({ t, i: -1 - k })));
@@ -694,6 +845,7 @@ async function orderCards(s) {
     <div class="otrack"><span class="ostart">${esc(s.start)}</span>${slots.map((_, k) => `<span class="oarr">→</span><span class="oslot" data-k="${k}"><em>${k + 1}</em></span>`).join('')}</div>
     <div class="opool"></div>
     <div class="fb" hidden></div><div class="row"><button class="btn go ocheck" hidden>檢查</button></div>`, 'mini order');
+  if (s.fig) { const w = document.createElement('div'); w.className = 'omain'; while (card.firstChild) w.appendChild(card.firstChild); card.appendChild(w); card.insertAdjacentHTML('beforeend', nerveFig(s.fig)); card.classList.add('has-fig', 'wide'); card.querySelector('.nreplay').onclick = () => drawNerve(s.fig); drawNerve(s.fig); }
   const pool = $('.opool', card), check = $('.ocheck', card);
   const chip = c => `<button class="ochip" data-c="${c.i}">${esc(c.t)}</button>`;
   const inSlot = c => slots.some(x => x && x.i === c.i);
@@ -771,7 +923,7 @@ async function battle(s) {
           <div class="bq"><span class="kicker">第 ${ri + 1}／${total} 回合・${esc(D.TAGS[r.tag])}</span><p>${esc(fill(r.q))}</p>
             ${need > 1 ? `<div class="slots">${Array.from({ length: need }, (_, k) => `<span class="slot" data-k="${k}">${r.seq ? (k ? '再' : '先') : '招式 ' + (k + 1)}</span>`).join('')}</div>` : ''}</div>
         </div>
-        <div class="skills"><div class="sg"><h3 class="neuro-t">神經系統</h3><div class="sgrid">${grp('neuro')}</div></div>
+        <div class="skills${sk.some(id => D.SKILLS[id].sys === 'endo') ? ' both' : ''}"><div class="sg"><h3 class="neuro-t">神經系統</h3><div class="sgrid">${grp('neuro')}</div></div>
           ${sk.some(id => D.SKILLS[id].sys === 'endo') ? `<div class="sg"><h3 class="endo-t">內分泌系統</h3><div class="sgrid">${grp('endo')}</div></div>` : ''}</div>
         <div class="fb" hidden></div><div class="row"><button class="btn ghost undo" hidden>重選</button><button class="btn go" hidden>出招！</button></div>`, 'battle');
       const slots = card.querySelectorAll('.slot');
@@ -861,7 +1013,7 @@ async function learnSkills(ids, title, why) {
   S.skills.push(...fresh);
   openOv(`<p class="kicker">解鎖身體能力</p><h2 class="q">${esc(title || '解鎖新能力')}</h2>${why ? `<p>${esc(fill(why))}</p>` : ''}
     <div class="learn">${fresh.map(id => `<div class="skill ${D.SKILLS[id].sys} big"><span>${esc(skillName(id))}</span><small>${D.SKILLS[id].sys === 'neuro' ? '神經系統' : '內分泌系統'}・${esc(glandName(id))}</small></div>`).join('')}</div>
-    <p class="muted">這些能力會加進挑戰時的招式列。藍色是神經系統，橘色是內分泌系統，要選出這個情境真正在作用的那一個。</p>
+    <p class="muted">藍色是神經系統，橘色是內分泌系統。</p>
     <button class="btn go">好！</button>`);
   await waitClick('.go'); closeOv();
 }
@@ -908,7 +1060,7 @@ async function miniWater() {
     </g></svg>`;
   const bowls = [['A', '熱水', '35～40℃', 'hot'], ['B', '室溫水', '20～25℃', 'room'], ['C', '冰水', '10～15℃', 'cold']];
   const pick = side => `<div class="wpick ${side}" hidden>${['冷', '溫溫的', '熱'].map(t => `<button data-v="${t}">${t}</button>`).join('')}</div>`;
-  openOv(`<p class="kicker">實驗 4‧1-2 人體的感覺作用</p><h2 class="q" id="w-ins">點 <b>A 盆</b>，把<b>左手</b>放進熱水</h2>
+  openOv(`<p class="kicker">實驗・皮膚的溫覺</p><h2 class="q" id="w-ins">點 <b>A 盆</b>，把<b>左手</b>放進熱水</h2>
     <div class="wstage">
       <div class="whand" id="hL" style="left:28%;--hc:${SKIN}">${pick('L')}${hand('L')}<span>左手</span></div>
       <div class="whand" id="hR" style="left:72%;--hc:${SKIN}">${pick('R')}${hand('R')}<span>右手</span></div>
@@ -967,7 +1119,6 @@ async function miniDrive() {
     openOv(`<p class="kicker">上路開車 ${k + 1}／${DRIVES.length}</p><h2 class="q">第 ${k + 1} 趟：${esc(d.n)}</h2>
       <p>${esc(d.desc)}</p>
       <div class="dhelp"><span>🎡 <b>方向盤</b>：按住左右拖曳，讓車子保持在車道中間</span><span>🟩 <b>油門</b>：按住加速</span><span>🟥 <b>煞車</b>：按住減速、停車</span></div>
-      <p class="muted">遊戲會記錄你從「看到危險」到「踩下煞車」花了多少時間（反應時間）。</p>
       <div class="row"><button class="btn go">出發！</button></div>`, 'mini drivewin');
     await waitClick('.go');
     res.push({ d, rts: await driveRun(d) });
@@ -1413,15 +1564,19 @@ async function miniThermo() {
         ${[5, 15, 25, 35].map(e => `<text x="${X(e)}" y="${H - B + 18}" text-anchor="middle" class="ct">${e}</text>`).join('')}
         <line x1="${L}" x2="${W - 12}" y1="${H - B}" y2="${H - B}" stroke="#2a2238" stroke-width="2"/><line x1="${L}" x2="${L}" y1="${T}" y2="${H - B}" stroke="#2a2238" stroke-width="2"/>
         <text x="${W - 12}" y="${H - 4}" text-anchor="end" class="ct">氣溫（℃）</text><text x="${L + 4}" y="${T + 12}" class="ct">體溫（℃）</text>
-        <g id="tp"></g></svg></div>
-      <p class="legend"><i style="background:#3b7ddd"></i>人 <i style="background:#7a9a4a"></i>烏龜</p>
+        <line x1="${X(5)}" y1="${Y(5)}" x2="${X(40)}" y2="${Y(40)}" stroke="#9a8f86" stroke-width="2.5" stroke-dasharray="7 6"/>
+        <g id="tp"></g>
+        <g class="tleg" transform="translate(${W - 300},${T + 4})"><rect x="-8" y="-4" width="290" height="24" rx="5" fill="#fff" opacity=".9"/>
+          <circle cx="4" cy="8" r="5" fill="#3b7ddd"/><text x="14" y="13" class="ct">人</text>
+          <circle cx="54" cy="8" r="5" fill="#7a9a4a"/><text x="64" y="13" class="ct">烏龜</text>
+          <line x1="118" x2="146" y1="8" y2="8" stroke="#9a8f86" stroke-width="2.5" stroke-dasharray="7 6"/><text x="152" y="13" class="ct">氣溫（環境溫度）</text></g></svg></div>
       <p class="sfb" id="tfb">把氣溫拉到 10℃ 以下和 35℃ 以上，看圖上的點怎麼變。</p>
       <div class="row"><button class="btn go" hidden>繼續</button></div>
     </div>`, 'mini');
   const sl = $('#envT', card);
   let lo = false, hi = false;
   const upd = () => {
-    const e = +sl.value, tb = Math.min(38, e + 1.5), hb = 37 + (e - 25) * .01;
+    const e = +sl.value, tb = Math.min(38, e + 1.5), hb = 37 + (e - 25) * .008 + .25 * Math.sin(e * 1.3) + .1 * Math.sin(e * 3.1);
     $('#envV', card).textContent = e; $('#tT', card).textContent = tb.toFixed(1) + '℃'; $('#tH', card).textContent = hb.toFixed(1) + '℃';
     $('#sweat', card).style.opacity = e > 30 ? 1 : 0; $('#shiv', card).style.opacity = e < 15 ? 1 : 0;
     pts.set(e, [tb, hb]);
@@ -1452,6 +1607,43 @@ async function miniClassify(s) {
   await waitClick('.go2'); closeOv();
 }
 
+/* 健康檢查：在人體圖上點出中樞神經系統，再看周圍神經系統 */
+async function miniNsys() {
+  openOv(`<p class="kicker">${esc(D.TAGS.path)}・健康檢查</p>
+    <div class="nsys"><svg viewBox="0 0 802 1961" class="nfig">
+        <image href="img/nerve-full.png" x="0" y="0" width="802" height="1961"/>
+        <rect class="miss" x="0" y="0" width="802" height="1961" fill="transparent"/>
+        <ellipse class="hit" data-k="brain" cx="385" cy="170" rx="170" ry="140"/>
+        <rect class="hit" data-k="cord" x="335" y="300" width="120" height="800" rx="30"/>
+        <g class="nlab"></g></svg>
+      <div class="nside"><h2 class="q" id="nq">醫師：「神經系統的指揮中心叫<b>中樞神經系統</b>。」<br>圖上黃色的線都是神經。點出哪些是中樞神經系統，共有 <b>2</b> 個部位。</h2>
+        <p class="sfb" id="nfb"></p><button class="btn go" hidden>繼續</button></div></div>`, 'mini wide');
+  const svg = $('.nfig', card), fb = $('#nfb', card), lab = $('.nlab', card), found = new Set();
+  svg.querySelector('.miss').style.pointerEvents = 'all';
+  let miss = 0;
+  await new Promise(done => {
+    svg.querySelectorAll('.hit').forEach(h => h.addEventListener('click', e => {
+      e.stopPropagation();
+      const k = h.dataset.k; if (found.has(k)) return;
+      found.add(k); h.classList.add('on');
+      lab.insertAdjacentHTML('beforeend', k === 'brain' ? '<line x1="590" y1="78" x2="470" y2="150"/><circle cx="470" cy="150" r="12"/><text x="600" y="100">腦</text>' : '<line x1="560" y1="740" x2="410" y2="740"/><circle cx="410" cy="740" r="12"/><text x="570" y="762" text-anchor="start">脊髓</text>');
+      fb.className = 'sfb ok'; fb.textContent = k === 'brain' ? '對，這是腦！' : '對，這是脊髓！';
+      const r = h.getBoundingClientRect(); FX.burst(r.left + r.width / 2, r.top + Math.min(r.height / 2, 60), { n: 12 });
+      if (found.size === 2) done();
+    }));
+    svg.querySelector('.miss').addEventListener('click', () => { miss++; fb.className = 'sfb no'; fb.textContent = `這裡不是中樞喔！提示：${found.has('brain') ? '' : '一個在頭裡面，'}${found.has('cord') ? '' : '一個是身體正中間，最粗、最長的那一條。'}`; });
+  });
+  record('path', miss === 0);
+  await sleep(500);
+  lab.insertAdjacentHTML('beforeend', '<g class="pnl"><line x1="150" y1="1395" x2="300" y2="1395"/><circle cx="300" cy="1395" r="12"/><text x="140" y="1350" text-anchor="end">周圍</text><text x="140" y="1420" text-anchor="end">神經</text></g>');
+  $('#nq', card).innerHTML = '腦和脊髓是<b>中樞神經系統</b>。<br>其他從腦和脊髓分出去、連到全身的黃色線，是<b>周圍神經系統</b>。';
+  fb.className = 'sfb'; fb.textContent = '';
+  $('.go', card).hidden = false;
+  await waitClick('.go'); closeOv();
+}
+
+const ICON_TURTLE = '<svg viewBox="0 0 120 80" class="aic"><ellipse cx="60" cy="50" rx="34" ry="20" fill="#7a9a4a" stroke="#2a2238" stroke-width="3"/><path d="M36 46 Q60 22 84 46" fill="#9bbb5e" stroke="#2a2238" stroke-width="2"/><circle cx="100" cy="48" r="9" fill="#a8c46a" stroke="#2a2238" stroke-width="3"/><circle cx="103" cy="45" r="1.8" fill="#2a2238"/></svg>';
+const ICON_HUMAN = '<svg viewBox="0 0 80 100" class="aic"><circle cx="40" cy="20" r="13" fill="#f6d3b3" stroke="#2a2238" stroke-width="3"/><rect x="24" y="35" width="32" height="38" rx="8" fill="#3b7ddd" stroke="#2a2238" stroke-width="3"/><rect x="26" y="72" width="11" height="22" fill="#3d4f7a" stroke="#2a2238" stroke-width="2"/><rect x="43" y="72" width="11" height="22" fill="#3d4f7a" stroke="#2a2238" stroke-width="2"/></svg>';
 /* 高溫、低溫時怎麼調節體溫：先冷再熱，一頁一種 */
 async function miniAdjust(s) {
   const OPTS = ['流汗、皮膚血管擴張', '發抖、皮膚血管收縮', '躲到陰影或水裡', '曬太陽吸收熱量'];
@@ -1465,7 +1657,7 @@ async function miniAdjust(s) {
   for (const [pi, P] of PAGES.entries()) {
     const ans = {};
     openOv(`<p class="kicker">${esc(D.TAGS.homeo)}・調節體溫 ${pi + 1}／2</p><h2 class="q">${P.ic} 天氣${P.t}的時候，烏龜和人會怎麼調整？</h2>
-      <div class="adj">${P.rows.map((r, i) => `<div class="arow" data-i="${i}"><span>${esc(r.n)}<small>${esc(r.tag)}</small></span><div class="aops">${OPTS.map((o, j) => `<button class="pill" data-j="${j}">${esc(o)}</button>`).join('')}</div></div>`).join('')}</div>
+      <div class="adj two">${P.rows.map((r, i) => `<div class="arow acard2 ${i ? 'hum' : 'tur'}" data-i="${i}"><div class="ahead">${i ? ICON_HUMAN : ICON_TURTLE}<span>${esc(r.n)}<small>${esc(r.tag)}</small></span></div><div class="aops">${OPTS.map((o, j) => `<button class="pill" data-j="${j}">${esc(o)}</button>`).join('')}</div></div>`).join('')}</div>
       <div class="fb" hidden></div><div class="row"><button class="btn" id="cchk" hidden>檢查</button></div>`, 'mini');
     card.querySelectorAll('.arow .pill').forEach(b => b.addEventListener('click', () => {
       const r = b.closest('.arow'); if (r.classList.contains('done')) return;
@@ -1484,6 +1676,46 @@ async function miniAdjust(s) {
   record('homeo', allOk);
 }
 
+/* 生物觀察箱：多種生物比較（第 1 頁內溫／外溫，第 2 頁含氮廢物） */
+async function miniBio() {
+  const AN = [
+    { ic: '🐟', n: '鯉魚', t: 0, w: 0, c1: '水溫變低，牠的體溫也跟著變低。', c2: '一輩子住在水裡，身體周圍都是水。' },
+    { ic: '🐸', n: '青蛙', t: 0, w: 1, c1: '冬天體溫下降，躲進土裡冬眠。', c2: '長大後常到陸地上生活。' },
+    { ic: '🦎', n: '蜥蜴', t: 0, w: 2, c1: '早上要先曬太陽，身體暖了才跑得快。', c2: '住在乾燥的地方，很難喝到水。' },
+    { ic: '🐦', n: '麻雀', t: 1, w: 2, c1: '下雪天，體溫還是維持在 40 ℃ 左右。', c2: '要飛行，身體不能帶太多水。' },
+    { ic: '🐕', n: '狗', t: 1, w: 1, c1: '天氣熱時會張嘴喘氣，幫忙散熱。', c2: '和人一樣是哺乳類。' },
+    { ic: '🧑', n: '人', t: 1, w: 1, c1: '冷的時候會發抖，產生熱量。', c2: '含氮廢物溶在尿液裡排出。' },
+  ];
+  const PAGES = [
+    { key: 't', clue: 'c1', q: '這些生物是<b>內溫動物</b>還是<b>外溫動物</b>？看線索判斷。', opts: ['外溫', '內溫'],
+      why: '<b>外溫動物</b>的體溫會跟著環境改變，像魚、青蛙、蜥蜴。<b>內溫動物</b>能把體溫維持在固定範圍，像鳥類和哺乳類。' },
+    { key: 'w', clue: 'c2', q: '這些生物主要排出哪一種<b>含氮廢物</b>？', opts: ['氨', '尿素', '尿酸'],
+      info: '<div class="bioinfo"><span><b>氨</b>毒性高，要用大量的水稀釋</span><span><b>尿素</b>毒性較低，溶在尿液裡排出</span><span><b>尿酸</b>幾乎不溶於水，排出時最省水</span></div>',
+      why: '住在水裡的<b>魚</b>直接排出<b>氨</b>。<b>哺乳類</b>和長大後的<b>青蛙</b>排出<b>尿素</b>。<b>鳥類</b>和<b>爬蟲類</b>排出<b>尿酸</b>，可以省下很多水。' },
+  ];
+  let allOk = true;
+  for (const [pi, P] of PAGES.entries()) {
+    const ans = {};
+    openOv(`<p class="kicker">${esc(D.TAGS.homeo)}・生物觀察箱 ${pi + 1}／2</p><h2 class="q">${P.q}</h2>${P.info || ''}
+      <div class="bio">${AN.map((a, i) => `<div class="arow brow" data-i="${i}"><span class="bic">${a.ic}</span><span class="bname"><b>${a.n}</b><small>${esc(a[P.clue])}</small></span><span class="aops">${P.opts.map((o, j) => `<button class="pill" data-j="${j}">${o}</button>`).join('')}</span></div>`).join('')}</div>
+      <div class="fb" hidden></div><div class="row"><button class="btn" id="cchk" hidden>檢查</button></div>`, 'mini wide');
+    card.querySelectorAll('.arow .pill').forEach(b => b.addEventListener('click', () => {
+      const r = b.closest('.arow'); if (r.classList.contains('done')) return;
+      r.querySelectorAll('.pill').forEach(x => x.classList.toggle('on', x === b)); ans[r.dataset.i] = +b.dataset.j;
+      $('#cchk', card).hidden = Object.keys(ans).length < AN.length;
+    }));
+    await new Promise(r => $('#cchk', card).addEventListener('click', r, { once: true }));
+    $('#cchk', card).hidden = true;
+    let good = 0;
+    card.querySelectorAll('.arow').forEach(r => { const c = AN[+r.dataset.i][P.key]; if (ans[r.dataset.i] === c) good++; r.classList.add('done'); r.querySelectorAll('.pill').forEach(p => { if (+p.dataset.j === c) p.classList.add('right'); else if (p.classList.contains('on')) p.classList.add('wrong'); }); });
+    const ok = good === AN.length; if (!ok) allOk = false;
+    const fb = $('.fb', card); fb.hidden = false; fb.className = 'fb pop ' + (ok ? 'ok' : 'no');
+    fb.innerHTML = `<strong>${ok ? '全部答對！' : `答對 ${good}／${AN.length} 個`}</strong><p>${P.why}</p><button class="btn go2">繼續</button>`;
+    await waitClick('.go2'); closeOv();
+  }
+  record('homeo', allOk);
+}
+
 /* 泌尿系統拼圖 */
 async function miniUrinary() {
   const PARTS = [
@@ -1495,7 +1727,7 @@ async function miniUrinary() {
   const svg = sel => `<svg viewBox="0 0 260 330" class="uri">
     <rect x="122" y="10" width="16" height="250" rx="6" fill="#efe3cc" stroke="#b9a988" stroke-width="2"/>
     ${[30, 60, 90, 120, 150, 180, 210, 240].map(y => `<line x1="122" x2="138" y1="${y}" y2="${y}" stroke="#b9a988" stroke-width="2"/>`).join('')}
-    <path d="M117 20 L117 230 M117 100 L96 100" stroke="#c94f4f" stroke-width="6" fill="none" opacity=".55"/><path d="M143 20 L143 230 M143 104 L164 104" stroke="#3b7ddd" stroke-width="6" fill="none" opacity=".55"/>
+    
     <g class="up${sel.kidney ? ' done' : ''}" data-id="kidney"><path d="M88 60 Q58 64 60 100 Q62 138 92 140 Q104 136 100 118 Q92 100 102 84 Q104 62 88 60 Z M172 60 Q202 64 200 100 Q198 138 168 140 Q156 136 160 118 Q168 100 158 84 Q156 62 172 60 Z" fill="#a4473f" stroke="#5e1f1a" stroke-width="3"/></g>
     <g class="up${sel.ureter ? ' done' : ''}" data-id="ureter"><path d="M100 110 Q114 170 118 236 M160 110 Q146 170 142 236" fill="none" stroke="#e7b84d" stroke-width="7" stroke-linecap="round"/><path d="M100 110 Q114 170 118 236 M160 110 Q146 170 142 236" fill="none" stroke="transparent" stroke-width="24"/></g>
     <g class="up${sel.bladder ? ' done' : ''}" data-id="bladder"><path d="M104 236 Q130 222 156 236 Q166 270 130 282 Q94 270 104 236 Z" fill="#f2c94c" stroke="#8a6a12" stroke-width="3"/></g>
@@ -1524,7 +1756,7 @@ async function miniUrinary() {
 async function miniRuler() {
   const PX = 4.2, G = 980, LEN = 45;
   const tr = [];
-  openOv(`<p class="kicker">實驗 4‧1-1 反應時間的測定</p><h2 class="q">看到直尺一掉下來，就立刻按「抓！」</h2>
+  openOv(`<p class="kicker">實驗・反應時間</p><h2 class="q">看到直尺一掉下來，就立刻按「抓！」</h2>
     <div class="ruler-area"><div class="rbox" id="rbox"><div class="ruler" id="ruler" style="height:${LEN * PX + 6}px">${Array.from({ length: LEN + 1 }, (_, i) => `<i style="bottom:${i * PX}px" class="${i % 5 ? '' : 'm'}">${i % 5 ? '' : i}</i>`).join('')}</div><div class="fingers" style="top:${10 + LEN * PX + 4}px"></div></div>
       <div class="rside"><table class="data small"><thead><tr><th>次</th><th>距離</th><th>時間</th></tr></thead><tbody id="rt"></tbody></table><p id="rmsg" class="muted">共測 5 次。按「準備」後盯著直尺，可以按「抓！」或直接點直尺。</p></div></div>
     <div class="row"><button class="btn" id="rready">準備</button><button class="btn catch" id="rcatch" disabled>抓！</button></div><button class="btn go" hidden>繼續</button>`, 'mini');
@@ -1699,12 +1931,12 @@ async function miniSugar(s) {
   openOv(`<p class="kicker">血糖關卡</p><div class="shead"><h2 class="q">${esc(c.title)}</h2><button class="btn" id="sgo">▶ 開始</button></div>
     <div class="sugar2">
       <div class="sg-top">
-        <div class="gauge"><div class="gz" style="bottom:${yP(BS_LO)}%;height:${yP(BS_HI) - yP(BS_LO)}%"><span>正常</span></div><div class="gv" id="gv"></div><b id="gnum">90</b></div>
+        <div class="gauge"><div class="gz" style="bottom:${yP(BS_LO)}%;height:${yP(BS_HI) - yP(BS_LO)}%"><span>正常</span></div><div class="gv" id="gv"></div></div>
         <div class="lchart">
           <div class="ly">${[200, 140, 70, 40].map(y => `<span style="bottom:${yP(y)}%">${y}</span>`).join('')}<em>血糖（mg/dL）</em></div>
           <div class="lp" id="lp"><div class="gz" style="bottom:${yP(BS_LO)}%;height:${yP(BS_HI) - yP(BS_LO)}%"></div>
             <svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">${c.events.map(e => `<line x1="${e.at / c.dur * 100}" x2="${e.at / c.dur * 100}" y1="0" y2="100" class="lev"/>`).join('')}<polyline id="lline" points=""/></svg>
-            <i class="ldot" id="ldot"></i></div>
+            <i class="ldot" id="ldot"></i><b class="lnum" id="gnum">90</b></div>
           <div class="lx">時間 →</div>
         </div>
       </div>
@@ -1716,7 +1948,7 @@ async function miniSugar(s) {
     </div>`, 'mini sugarwin');
   const gv = $('#gv', card), gnum = $('#gnum', card), cap = $('#cap', card), sfb = $('#sfb', card), lline = $('#lline', card), ldot = $('#ldot', card);
   const drawMark = id => { const m = document.createElement('i'); m.className = 'lmk ' + id; m.style.left = ldot.style.left; m.style.bottom = ldot.style.bottom; m.title = HORM[id].n; $('#lp', card).appendChild(m); };
-  gv.style.bottom = ldot.style.bottom = yP(c.start) + '%'; gnum.textContent = Math.round(c.start);
+  gv.style.bottom = ldot.style.bottom = gnum.style.bottom = yP(c.start) + '%'; gnum.style.left = '0%'; gnum.textContent = Math.round(c.start);
   let paused = false;
   const pauseFor = (id) => { const w = WHO[id]; paused = true; $('#spz-h', card).textContent = w.h; $('#spz-t', card).innerHTML = w.t; $('#spz', card).hidden = false;
     $('#spz-ok', card).addEventListener('click', () => { $('#spz', card).hidden = true; paused = false; }, { once: true }); };
@@ -1759,8 +1991,7 @@ async function miniSugar(s) {
       n++; if (v >= BS_LO && v <= BS_HI) inZ++;
       if (n % 3 === 0) { hist.push([t, v]); lline.setAttribute('points', hist.map(p => (p[0] / c.dur * 100).toFixed(2) + ',' + (100 - yP(p[1])).toFixed(2)).join(' ')); }
       ldot.style.left = Math.min(100, t / c.dur * 100) + '%'; ldot.style.bottom = yP(v) + '%'; ldot.className = 'ldot ' + (v > BS_HI ? 'hi' : v < BS_LO ? 'lo' : 'ok');
-      gv.style.bottom = (v - 40) / 1.6 + '%'; gnum.textContent = Math.round(v);
-      gnum.parentElement.className = 'gauge ' + (v > BS_HI ? 'hi' : v < BS_LO ? 'lo' : 'ok');
+      gv.style.bottom = (v - 40) / 1.6 + '%'; gnum.style.left = ldot.style.left; gnum.style.bottom = ldot.style.bottom; gnum.className = 'lnum ' + (v > BS_HI ? 'hi' : v < BS_LO ? 'lo' : 'ok'); gnum.classList.toggle('flip', t / c.dur > .8); gnum.classList.toggle('below', v > 150); gnum.textContent = Math.round(v);
       $('#tbar', card).style.width = Math.min(100, t / c.dur * 100) + '%';
       if (t >= c.dur) { clearInterval(iv); done(); }
     }, 100);
@@ -1794,7 +2025,7 @@ async function miniSugar(s) {
   const legend = watch ? '' : `<p class="legend"><i style="background:#3b7ddd"></i>胰島素 <i style="background:#e0912f"></i>升糖素 <i style="background:#c94f4f"></i>腎上腺素（標籤是你派出激素的時間點）</p>`;
   card.innerHTML = `<p class="kicker">血糖關卡・結果</p><h2 class="q">${watch ? '身體自己把血糖調回來了！' : okAll ? `漂亮！血糖有 ${pct}% 的時間在正常範圍` : `血糖只有 ${pct}% 的時間在正常範圍`}</h2>
     <div class="chart">${svg}</div>${legend}
-    <p>${watch ? '進食後血糖上升 → 胰島分泌胰島素 → 血糖下降回到正常。之後的關卡，要換你來派激素！' : c.final ? '這條曲線和課本圖 5-19 很像：進食後上升、胰島素讓它下降、太久沒吃會下降、運動或緊急時腎上腺素讓它上升。' : okAll ? '你在對的時機派出了對的激素。' : bad > 1 ? `有 ${bad} 次派錯激素。記得：血糖高用胰島素，血糖低用升糖素，運動和緊急時是腎上腺素。` : '血糖離開綠色區間太久了，下次早一點派激素。'}</p>
+    <p>${watch ? '進食後血糖上升 → 胰島分泌胰島素 → 血糖下降回到正常。之後的關卡，要換你來派激素！' : c.final ? '進食後上升、胰島素讓它下降、太久沒吃會下降、運動或緊急時腎上腺素讓它上升。' : okAll ? '你在對的時機派出了對的激素。' : bad > 1 ? `有 ${bad} 次派錯激素。記得：血糖高用胰島素，血糖低用升糖素，運動和緊急時是腎上腺素。` : '血糖離開綠色區間太久了，下次早一點派激素。'}</p>
     <button class="btn go">繼續</button>`;
   await waitClick('.go'); closeOv();
 }
@@ -1960,7 +2191,7 @@ async function miniGH() {
 /* ---------- 小遊戲：視覺暫留（負片後像） ---------- */
 async function miniAfter() {
   while (true) {
-    openOv(`<p class="kicker">實驗 4‧1-2 乙・視覺暫留</p><h2 class="q" id="ai">盯著圖中央的黑點，不要移開視線。</h2>
+    openOv(`<p class="kicker">實驗・視覺暫留</p><h2 class="q" id="ai">盯著圖中央的黑點，不要移開視線。</h2>
       <div class="aft" id="aft"><div class="aft-img"></div><i class="aft-dot"></i></div>
       <div class="tbar"><i id="atb"></i></div><div class="row"><button class="btn" id="ago">開始盯 15 秒</button></div>`, 'mini');
     await new Promise(r => $('#ago', card).addEventListener('click', r, { once: true }));
@@ -1988,7 +2219,7 @@ async function talk(n) {
   if (S.done[key]) return say(fill(n.name), n.life ? '這裡已經做過選擇了。' : '謝謝你！我們之前已經聊過了。');
   extraInit();
   if (S.hp <= 0 && hasQ(n.ev)) {
-    if (foodLeft().length) return say('', `${S.name}的肚子咕嚕咕嚕叫，沒有力氣挑戰了……${stage().noWalk ? '點點看房間裡發亮的地方，' : '在這一站四處走走，'}找找看有沒有食物吧！`);
+    if (foodLeft().length && !stage().noWalk) return say('', `${S.name}的肚子咕嚕咕嚕叫，沒有力氣挑戰了……在這一站四處走走，說不定會找到食物！`);
     await eatFood(null, true);
   }
   busy = true;
@@ -2003,7 +2234,7 @@ async function talk(n) {
       else if (s.t === 'life') await life(s);
       else if (s.t === 'skill') await learnSkills(s.ids, s.title, s.why);
       else if (s.t === 'card') await getCard(s.id);
-      else if (s.t === 'mini') await ({ homeo: miniHomeo, dash: miniDash, thermo: miniThermo, adjust: miniAdjust, classify: miniClassify, urinary: miniUrinary, breath: miniBreath, drive: miniDrive, water: miniWater, ruler: miniRuler, sort: miniSort, table: miniTable, sugar: miniSugar, gland: miniGland, predict: miniPredict, gh: miniGH, after: miniAfter }[s.kind])(s);
+      else if (s.t === 'mini') await ({ homeo: miniHomeo, dash: miniDash, thermo: miniThermo, adjust: miniAdjust, nsys: miniNsys, classify: miniClassify, urinary: miniUrinary, bio: miniBio, breath: miniBreath, drive: miniDrive, water: miniWater, ruler: miniRuler, sort: miniSort, table: miniTable, sugar: miniSugar, gland: miniGland, predict: miniPredict, gh: miniGH, after: miniAfter }[s.kind])(s);
     }
     curRef = null;
     S.done[key] = true;
@@ -2012,16 +2243,46 @@ async function talk(n) {
     await pickPending();
     if (n.ev === 'e_final') { busy = false; return finish(); }
     if (exitOpen()) { FX.confetti(); FX.banner('這一站完成！', stage().noWalk ? '點發光的出口，長大到下一站' : '往下方發光的出口走'); setMood('happy', 4); }
-    if (exitOpen()) toast(stage().noWalk ? '這一站完成了！點下方發光的出口，長大到下一站。' : '這一站完成了！往下方發光的出口走。');
   } finally { busy = false; }
+}
+
+
+/* ---------- 遊戲說明（第一次開始時出現，選單裡可以再看） ---------- */
+const HUD_MARKS = [[97, '名字、等級和稱號'], [229, '體力（愛心）'], [321, '經驗值'], [592, '第幾站、年齡和身高'], [912, '能力：能力值、衣櫃'], [986, '錯題本'], [1060, '圖鑑'], [1126, '選單']];
+const HELP = [
+  { t: '畫面上方', body: () => `<div class="hhud"><img src="img/help-hud.png" alt="畫面上方的介面"><div class="hmarks">${HUD_MARKS.map(([x], i) => `<b style="left:${x / 1180 * 100}%">${i + 1}</b>`).join('')}</div></div>
+      <ol class="hlist">${HUD_MARKS.map(([, t]) => `<li>${t}</li>`).join('')}</ol>` },
+  { t: '走路和任務', img: 'help-map.jpg', li: ['點地面就會走過去。', '頭上有 <b class="bang">!</b> 的人或物品是任務，<b class="bang q">?</b> 是生活選擇，沒有標準答案。', '任務都完成後，下方的出口會發光，走過去就長大到下一站。'] },
+  { t: '答題和挑戰', img: 'help-battle.jpg', li: ['挑戰時選出正確的身體能力（招式）。', '答對 +10 XP，連續答對 3 題再加 5 XP。', '答錯 +3 XP、扣 1 顆愛心，題目會收進錯題本，之後可以複習拿回經驗值。'] },
+  { t: '體力和探索', img: 'help-food.jpg', li: ['愛心用完時，要先找食物補充體力。', '食物藏在地圖上，要自己四處走走才找得到。', '地圖上還藏著「機會命運」，可能變好，也可能變差！'] },
+  { t: '升級和換裝', img: 'help-ward.jpg', li: ['每 60 XP 升一級，升級會補滿體力。', '升級時可能會有驚喜喔！', '在「能力」→「衣櫃」可以隨時換裝。'] },
+];
+async function showHelp() {
+  const was = busy; busy = true;
+  let pg = 0;
+  await new Promise(done => {
+    const paint = () => {
+      const p = HELP[pg], last = pg === HELP.length - 1;
+      openOv(`<p class="kicker">遊戲說明 ${pg + 1}／${HELP.length}</p><h2 class="q">${p.t}</h2>
+        <div class="help">${p.body ? p.body() : `<img class="himg" src="img/${p.img}" alt=""><ul class="hli">${p.li.map(x => `<li>${x}</li>`).join('')}</ul>`}</div>
+        <div class="hdots">${HELP.map((_, i) => `<i class="${i === pg ? 'on' : ''}"></i>`).join('')}</div>
+        <div class="row hnav"><button class="btn ghost" id="hprev"${pg ? '' : ' hidden'}>上一頁</button><button class="btn go" id="hnext">${last ? '開始冒險！' : '下一頁'}</button></div>`, 'mini wide help-win');
+      $('#hprev', card).onclick = () => { pg--; paint(); };
+      $('#hnext', card).onclick = () => { if (last) { closeOv(); done(); } else { pg++; paint(); } };
+    };
+    paint();
+  });
+  S.helpSeen = true; save();
+  busy = was;
 }
 
 /* ---------- 站與站之間 ---------- */
 async function stageIntro() {
   const st = stage();
+  if (!S.helpSeen) await showHelp();
   busy = true;
   openOv(`<p class="kicker">第 ${S.stage + 1} 站・${st.age} 歲</p><h2 class="big-t">${esc(st.title)}</h2><p class="place">${esc(st.place)}</p>
-    <p>${esc(fill(st.intro))}</p><p class="muted">${st.noWalk ? '點' : '點地面走路，點'}有 <b class="bang">!</b> 的人或物品觸發事件，<b class="bang q">?</b> 是生活選擇。全部完成後，下方的出口會打開。</p>${innerHeight > innerWidth && !S.tipRot ? '<p class="muted">小提醒：把平板橫放，地圖會更大、更好點。</p>' : ''}
+    <p>${esc(fill(st.intro))}</p><p class="muted">${st.noWalk ? '' : '點地面走路，'}點頭上有 <b class="bang">!</b> 或 <b class="bang q">?</b> 的人或物品。</p>${innerHeight > innerWidth && !S.tipRot ? '<p class="muted">小提醒：把平板橫放，地圖會更大、更好點。</p>' : ''}
     <button class="btn go">出發</button>`, 'intro');
   await waitClick('.go'); closeOv(); busy = false;
 }
@@ -2087,6 +2348,7 @@ function lookWith(k, v) {
 }
 function drawLook(c, lk, u) { const x = c.getContext('2d'); x.imageSmoothingEnabled = false; x.clearRect(0, 0, c.width, c.height); SPRITES.draw(x, c.width / 2, c.height - 8, u, lk, stage().age, S.g, 'down', 0, true, 'happy'); }
 async function pickPending() {
+  await showLevelUps();
   wearInit();
   while (S.pendAcc.length) { await pickAcc(S.pendAcc[0]); S.pendAcc.shift(); save(); }
 }
@@ -2104,13 +2366,19 @@ async function pickAcc(k) {
 function wardTab() {
   const paint = () => {
     wearInit();
-    const lv = level(), body = $('.tabbody', card);
+    const lv = level(), body = $('.tabbody', card); let hide = 0;
     body.innerHTML = `<div class="ward"><canvas id="wcv" width="180" height="210"></canvas><div class="wlist">${Object.keys(ACC).map(k => {
       const a = ACC[k], r = RANKS.find(x => x.acc === k);
-      if (r.lv > lv) return `<div class="wrow locked"><b>${esc(a.n)}</b><span>Lv ${r.lv} 解鎖</span></div>`;
+      if (a.hidden) {
+        const own = S.hid || [];
+        if (!own.length) { hide++; return ''; }
+        const w = S.wear[k] || { v: own[0], on: false };
+        return `<div class="wrow"><b>${esc(a.n)}</b>${own.map(i => `<button class="pill wv${w.on && w.v === i ? ' on' : ''}" data-k="${k}" data-v="${i}">${esc(a.vs[i])}</button>`).join('')}<button class="pill woff${w.on ? '' : ' on'}" data-k="${k}">不戴</button></div>`;
+      }
+      if (r.lv > lv) { hide++; return ''; }
       const w = S.wear[k], on = a.hat ? S.hat === k : w.on;
       return `<div class="wrow"><b>${esc(a.n)}</b>${a.vs.map((n, i) => `<button class="pill wv${on && w.v === i ? ' on' : ''}" data-k="${k}" data-v="${i}">${esc(n)}</button>`).join('')}<button class="pill woff${on ? '' : ' on'}" data-k="${k}">不戴</button></div>`;
-    }).join('')}</div></div><p class="muted">帽子、王冠、博士帽一次只能戴一頂。</p>`;
+    }).join('')}${hide ? `<div class="wrow locked myst"><b>？？？</b><span>還有 ${hide} 樣配件藏起來了，繼續冒險就有機會拿到！</span></div>` : ''}</div></div><p class="muted">帽子類的配件一次只能戴一頂。</p>`;
     drawLook($('#wcv', card), playerLook(), stage().age < 5 ? 10 : 7);
     body.querySelectorAll('.wv').forEach(b => b.onclick = () => { const k = b.dataset.k; S.wear[k] = { v: +b.dataset.v, on: true }; if (ACC[k].hat) S.hat = k; save(); paint(); });
     body.querySelectorAll('.woff').forEach(b => b.onclick = () => { const k = b.dataset.k; if (ACC[k].hat) { if (S.hat === k) S.hat = ''; } else S.wear[k].on = false; save(); paint(); });
@@ -2140,7 +2408,7 @@ $('#b-stats').addEventListener('click', () => {
   if (busy) return;
   const st = stage();
   tabbed(`${S.name}・${st.age} 歲・${heightAt(st.age)} cm`, [
-    ['能力值', () => `<div class="grow"><canvas id="gcv" width="220" height="200"></canvas><div class="gnum"><span>Lv</span><strong>${level()}</strong><small>${S.xp} XP</small></div></div><p class="rank-line">稱號：<b>${esc(rankOf(level()).t)}</b>${(() => { const n = nextRank(level()); return n ? `　下一個：Lv ${n.lv}「${esc(n.t)}」${n.an ? `＋${esc(n.an)}` : ''}（還差 ${(n.lv - 1) * 60 - S.xp} XP）` : '　已經是最高稱號！'; })()}</p>${statsHTML()}<p class="muted">能力值由生活選擇決定；答題得到經驗值，提升等級。</p>`, () => drawPortrait($('#gcv', card), st.age)],
+    ['能力值', () => `<div class="grow"><canvas id="gcv" width="220" height="200"></canvas><div class="gnum"><span>Lv</span><strong>${level()}</strong><small>${S.xp} XP</small></div></div><p class="rank-line">稱號：<b>${esc(rankOf(level()).t)}</b>　再拿 ${level() * 60 - S.xp} XP 就升到 Lv ${level() + 1}</p>${statsHTML()}<p class="muted">能力值由生活選擇決定；答題得到經驗值，提升等級。</p>`, () => drawPortrait($('#gcv', card), st.age)],
     wardTab(),
     ['身體能力', () => `<div class="learn">${S.skills.map(id => `<div class="skill ${D.SKILLS[id].sys}"><span>${esc(skillName(id))}</span><small>${esc(glandName(id))}</small></div>`).join('') || '<p class="muted">還沒有解鎖任何能力。</p>'}</div>`],
   ]);
@@ -2153,8 +2421,9 @@ $('#b-book').addEventListener('click', () => {
 $('#b-menu').addEventListener('click', () => {
   if (busy) return;
   openOv(`<p class="kicker">選單</p><h2 class="q">${CLOUD && CLOUD.who() ? '進度會自動存到雲端，換平板登入後可以接著玩。' : '進度會自動存在這台裝置上。'}</h2>
-    <div class="opts"><button class="opt" id="m-close"><span>回到遊戲</span></button><button class="opt" id="m-reset"><span>重新開始（刪除目前進度）</span></button></div>`);
+    <div class="opts"><button class="opt" id="m-close"><span>回到遊戲</span></button><button class="opt" id="m-help"><span>遊戲說明</span></button><button class="opt" id="m-reset"><span>重新開始（刪除目前進度）</span></button></div>`);
   $('#m-close', card).onclick = closeOv;
+  $('#m-help', card).onclick = () => { closeOv(); showHelp(); };
   $('#m-reset', card).onclick = () => {
     $('#m-reset', card).outerHTML = '<button class="opt wrong" id="m-yes"><span>確定刪除，從頭開始</span></button>';
     $('#m-yes', card).onclick = wipe;
@@ -2174,7 +2443,7 @@ function finish() {
   setTimeout(() => FX.confetti(90), 300);
   const pages = [
     () => `<header class="rep-h"><canvas id="rcv" width="220" height="220"></canvas>
-      <div><p class="kicker">人生成績單</p><h1>${esc(S.name)}的成長人生</h1>
+      <div><p class="kicker">人生成績單</p><h1>${esc(S.name)}的轉大人任務</h1>
       <p class="type">${esc(ty.n)}・<span class="rank-t">${esc(rankOf(level()).t)}</span></p><p>${esc(ty.d)}</p>
       <div class="facts"><span><b>${adultH()}</b> cm</span><span><b>Lv ${level()}</b> ${S.xp} XP</span><span><b>${pct}%</b> 首次答對率</span>${S.ruler ? `<span><b>${S.ruler.avgT.toFixed(2)}</b> 秒 接尺反應</span>` : ''}</div></div></header>`,
     () => `<h2>觀念掌握度</h2><div class="tagbars">${tags.filter(t => S.rec[t]).map(t => { const r = S.rec[t], p = Math.round(r[0] / r[1] * 100); return `<div class="stat"><span>${esc(D.TAGS[t])}</span><div class="bar ${p < 70 ? 'low' : ''}"><i style="width:${p}%"></i></div><b>${p}%</b></div>`; }).join('')}</div>
@@ -2243,7 +2512,7 @@ function showContinue() {
 }
 showContinue();
 if (CLOUD) {
-  CLOUD.start({ title: '登入成長人生', local: saved }).then(r => {
+  CLOUD.start({ title: '登入轉大人任務', local: saved }).then(r => {
     if (r.who) {
       saved = r.data ? migrate(r.data) : null;
       try { saved ? localStorage.setItem(KEY, JSON.stringify(saved)) : localStorage.removeItem(KEY); } catch (e) {}
@@ -2263,7 +2532,7 @@ $('#t-continue').onclick = () => { S = saved; if (S.finished) { finish(); return
 }
 requestAnimationFrame(draw);
 
-// 老師測試用：在標題「成長人生」連點 5 下，可以直接選關（另存測試進度，不影響正式存檔）
+// 老師測試用：在標題連點 5 下，可以直接選關（另存測試進度，不影響正式存檔）
 {
   let taps = [], h1 = $('#title h1');
   h1.addEventListener('click', () => {
@@ -2284,5 +2553,5 @@ requestAnimationFrame(draw);
   });
 }
 
-window.__game = { drv: () => window.__drv, foods: () => foodSpots(), wb: () => openWrongBook(), eat: () => eatFood(foodLeft()[0]), order: s => orderCards(s), chart: id => chartSVG(D.CHARTS[id]), mini: (k, s) => ({ homeo: miniHomeo, dash: miniDash, thermo: miniThermo, adjust: miniAdjust, classify: miniClassify, urinary: miniUrinary, breath: miniBreath, drive: miniDrive, table: miniTable, water: miniWater, sugar: miniSugar, gland: miniGland, predict: miniPredict, gh: miniGH, after: miniAfter, sort: miniSort })[k](s || {}), get S() { return S; }, talk: id => talk(stage().npcs.find(n => n.id === id)), goTo, nextStage };
+window.__game = { hud: () => hud(), drv: () => window.__drv, foods: () => foodSpots(), chances: () => chanceSpots(), chance: () => triggerChance(chanceSpots()[0] || { k: 'x' }), wb: () => openWrongBook(), eat: () => eatFood(foodLeft()[0]), order: s => orderCards(s), chart: id => chartSVG(D.CHARTS[id]), mini: (k, s) => ({ homeo: miniHomeo, dash: miniDash, thermo: miniThermo, adjust: miniAdjust, nsys: miniNsys, classify: miniClassify, urinary: miniUrinary, bio: miniBio, breath: miniBreath, drive: miniDrive, table: miniTable, water: miniWater, sugar: miniSugar, gland: miniGland, predict: miniPredict, gh: miniGH, after: miniAfter, sort: miniSort })[k](s || {}), get S() { return S; }, talk: id => talk(stage().npcs.find(n => n.id === id)), goTo, nextStage };
 }

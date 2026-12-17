@@ -1,4 +1,4 @@
-/* 生物診療室 遊戲程式 */
+/* 怪病診療室 遊戲程式 */
 (function () {
   "use strict";
 
@@ -91,14 +91,14 @@
     var cw = CLOUD && CLOUD.who();
     if (cw && !p.seat) p.seat = String(cw.seat);
     h(
-      '<div class="card hero"><div class="hero-text"><h1>歡迎來到生物診療室</h1>' +
+      '<div class="card hero"><div class="hero-text"><h1>歡迎來到怪病診療室</h1>' +
       "<p>今天由你值班。聽病人說明、問診、看檢查結果，找出身體哪裡出了問題！</p>" +
       (cw
         ? '<input type="hidden" id="seat" value="' + esc(p.seat) + '"><input type="hidden" id="pname" value="' + esc(p.name || (cw.surname + "同學")) + '">' +
           '<p class="doc-who">今天值班的醫師：<b>' + esc(CLOUD.label()) + "</b></p></div>"
         : '<div class="grid2 inputs"><label class="field">座號<input type="text" id="seat" value="' + esc(p.seat) + '" inputmode="numeric"></label>' +
           '<label class="field">姓名<input type="text" id="pname" value="' + esc(p.name) + '"></label></div>' +
-          '<p class="muted small">座號和姓名只存在這台平板，會印在看診報告上。</p></div>') +
+          '</div>') +
       '<div class="hero-pic">' + (window.ClinicArt ? window.ClinicArt.hero() : "") + "</div></div>" +
       '<div class="grid2">' +
       '<button class="mode" data-mode="intro"><span class="ico">' + ICON_BRAIN + '</span><span><b>入門版：神經科</b>課本 4-1 神經系統<br><span class="muted small">3 個診次，約 7 位病人</span></span></button>' +
@@ -113,7 +113,7 @@
     on("#bookBtn", renderBook);
     on("#helpBtn", showHelp);
     if (CLOUD) {
-      on("#rankBtn", function () { CLOUD.showBoard({ title: "診療室排行榜", note: "比的是每位病人最好成績的加總，同分時比星星總數。", unit: "分" }); });
+      on("#rankBtn", function () { CLOUD.showBoard({ title: "怪病診療室排行榜", note: "比的是每位病人最好成績的加總，同分時比星星總數。", unit: "分" }); });
       $("#whoSlot").appendChild(CLOUD.badge(LOCAL_KEYS));
     }
   }
@@ -228,21 +228,13 @@
   function patientCard() {
     var c = P.c;
     var label = P.pair ? "病人 " + "AB"[P.pair.sub] + "：" : "";
-    if (P.step !== "complaint") {
-      return '<div class="pstrip">' + av(c.id, "xs") + '<div class="pinfo"><div class="who">' + label + esc(c.who) + '</div><div class="say">「' + esc(c.complaint) + "」</div></div>" +
-        (P.step !== "ask" && P.asked.length ? '<button class="notes-btn" id="notesBtn">📝 問診紀錄（' + P.asked.length + "）</button>" : "") + "</div>";
-    }
-    return '<div class="card chart-card"><div class="patient">' + av(c.id) + '<div style="flex:1"><div class="who">' + label + esc(c.who) + "</div>" +
-      '<div class="bubble">「' + esc(c.complaint) + "」</div></div></div></div>";
+    return '<div class="pstrip">' + av(c.id, "xs") + '<div class="pinfo"><div class="who">' + label + esc(c.who) + '</div><div class="say">「' + esc(c.complaint) + "」</div></div>" +
+      (P.step !== "ask" && P.asked.length ? '<button class="notes-btn" id="notesBtn">📝 問診紀錄（' + P.asked.length + "）</button>" : "") + "</div>";
   }
 
-  // 主訴、問診：左邊放大病人，右邊是對話和題目（直放時改成上下排）
+  // 每一步都一樣：病人資訊固定在最上面
   function examRoom(main) {
-    var c = P.c;
-    var label = P.pair ? "病人 " + "AB"[P.pair.sub] + "：" : "";
-    return '<div class="exam"><div class="card chart-card exam-pt">' + av(c.id, "xl") + '<div class="exam-say"><div class="who">' + label + esc(c.who) + "</div>" +
-      '<div class="bubble">「' + esc(c.complaint) + "」</div></div></div>" +
-      '<div class="card exam-main">' + main + "</div></div>";
+    return patientCard() + '<div class="card exam-main">' + main + "</div>";
   }
 
   function renderStep() {
@@ -253,7 +245,7 @@
 
   function stepComplaint() {
     h(stepsBar() + examRoom(
-      '<h2>主訴</h2><p class="lead">先聽病人說明症狀。接下來可以問診，想問幾題都可以，也可以不問、直接往下。</p><p class="lead"><b>問診分從 30 分開始，每問 1 題扣 6 分</b>，所以先想清楚再問！</p>' +
+      '<h2>主訴</h2><p class="lead">想問幾題都可以，也可以不問。<b>每問 1 題扣 6 分</b>，先想清楚再問！</p>' +
       '<div class="actions"><button id="skip">不用問了，' + (P.c.check ? "直接做檢查" : "直接下診斷") + '</button><button class="primary" id="go">開始問診</button></div>'));
     on("#skip", function () { go(P.c.check ? "check" : "dx"); });
     on("#go", function () { go("ask"); });
@@ -269,7 +261,7 @@
     }).join("");
     h(stepsBar() + examRoom(
       '<div class="ask-head"><h2>問診</h2><div class="ask-meter"><span>已問 <b>' + P.asked.length + '</b> 題</span><span>問診分 <b>' + qLeft + '</b> / 30</span><div class="bar"><i style="width:' + (qLeft / 30 * 100) + '%"></i></div></div></div>' +
-      '<p class="muted small">每問 1 題扣 6 分，線索夠了就往下。</p><div class="qgrid">' + qs + "</div>" +
+      '<div class="qgrid">' + qs + "</div>" +
       '<div class="actions"><button class="primary" id="go">' + (c.check ? "線索夠了，去做檢查" : "線索夠了，去下診斷") + "</button></div>"));
     on(".q[data-i]", function () {
       P.asked.push(+this.getAttribute("data-i"));
@@ -357,7 +349,7 @@
     return '<svg viewBox="0 0 520 180">' +
       '<polygon id="beam1" points="0,60 0,120 90,90" fill="#ffe066" opacity="0"/><polygon id="beam2" points="260,60 260,120 350,90" fill="#ffe066" opacity="0"/>' +
       eye(130, "pupN", "正常人") + eye(390, "pupP", "病人") + "</svg>" +
-      '<div class="actions" style="justify-content:center"><button class="primary" id="light">🔦 照光</button></div><p class="note-demo">示意動畫</p>';
+      '<div class="actions" style="justify-content:center"><button class="primary" id="light">🔦 照光</button></div>';
   }
 
   function rulerTable(ck) {
@@ -366,7 +358,7 @@
       "<table><tr><th>組別</th><th>第 1 次</th><th>第 2 次</th><th>第 3 次</th><th>平均</th></tr>" +
       "<tr><td>喝酒前</td><td>" + ck.before.join("</td><td>") + "</td><td>" + avg(ck.before) + "</td></tr>" +
       "<tr><td>喝酒後</td><td>" + ck.after.join("</td><td>") + "</td><td>？</td></tr></table>" +
-      '<p class="note-demo">示意數據</p>';
+      '';
   }
 
   function brainMapSVG() {
@@ -382,7 +374,7 @@
       '<text x="140" y="110">運動區</text><text x="230" y="120">感覺區</text><text x="88" y="215">語言區</text>' +
       '<text x="305" y="240">聽覺區</text><text x="400" y="175">視覺區</text>' +
       '<text x="372" y="292">小腦</text><text x="250" y="318">腦幹</text>' +
-      '<text x="20" y="30" font-size="15" fill="#666">← 臉的方向</text></svg><p class="note-demo">大腦左側面示意圖（區域位置為簡化示意）</p>';
+      '<text x="20" y="30" font-size="15" fill="#666">← 臉的方向</text></svg>';
   }
 
   function infoTable(ck) {
@@ -390,7 +382,7 @@
       ck.rows.map(function (r) { return '<tr class="' + (r[3] === false ? "lost" : "") + '"><td>' + r[0] + "</td><td><b>" + r[1] + "</b></td><td>" + r[2] + "</td></tr>"; }).join("") + "</table>";
   }
   function senseTable(ck) {
-    var mark = function (v) { return v === null ? '<span class="muted">（不用測）</span>' : v ? '<b class="ok-t">✓ 正常</b>' : '<b class="bad-t">✗ 沒有</b>'; };
+    var mark = function (v) { return v === null ? '<span class="muted">—</span>' : v ? '<b class="ok-t">✓ 正常</b>' : '<b class="bad-t">✗ 沒有</b>'; };
     return '<table class="sense"><tr><th>部位</th><th>輕碰有感覺嗎？</th><th>能自己動嗎？</th></tr>' +
       ck.rows.map(function (r) { return '<tr class="' + (r[1] ? "" : "lost") + '"><td>' + r[0] + "</td><td>" + mark(r[1]) + "</td><td>" + mark(r[2]) + "</td></tr>"; }).join("") + "</table>";
   }
@@ -403,20 +395,20 @@
       '<ellipse cx="275" cy="232" rx="38" ry="14" fill="#a7795a"/></g>' +
       '<circle cx="262" cy="62" r="20" fill="#f6d5bd" stroke="#a7795a" stroke-width="2"/>' +
       '<text x="290" y="100" font-size="16">膝蓋下方</text></svg>' +
-      '<div class="actions" style="justify-content:center"><button class="primary" id="hammer">🔨 敲膝蓋下方</button></div><p class="note-demo">示意動畫</p>';
+      '<div class="actions" style="justify-content:center"><button class="primary" id="hammer">🔨 敲膝蓋下方</button></div>';
   }
 
   function calciumView(ck) {
     var min = 5, max = 12, W = 460;
     var x = function (v) { return 30 + (v - min) / (max - min) * W; };
-    return "<table><tr><th>檢驗項目</th><th>病人數值</th><th>正常範圍（示意）</th></tr><tr><td>血鈣</td><td><b>" + ck.value.toFixed(1) + "</b> mg/dL</td><td>" + ck.lo + "～" + ck.hi + " mg/dL</td></tr></table>" +
+    return "<table><tr><th>檢驗項目</th><th>病人數值</th><th>正常範圍</th></tr><tr><td>血鈣</td><td><b>" + ck.value.toFixed(1) + "</b> mg/dL</td><td>" + ck.lo + "～" + ck.hi + " mg/dL</td></tr></table>" +
       '<svg viewBox="0 0 520 110" font-size="15"><rect x="30" y="40" width="' + W + '" height="24" fill="#eee" rx="6"/>' +
       '<rect x="' + x(ck.lo) + '" y="40" width="' + (x(ck.hi) - x(ck.lo)) + '" height="24" fill="#bfe5c9"/>' +
       '<text x="' + ((x(ck.lo) + x(ck.hi)) / 2) + '" y="57" text-anchor="middle">正常範圍</text>' +
       '<polygon points="' + x(ck.value) + ",68 " + (x(ck.value) - 9) + ",88 " + (x(ck.value) + 9) + ',88" fill="#c0392b"/>' +
       '<text x="' + x(ck.value) + '" y="106" text-anchor="middle" fill="#c0392b">病人 ' + ck.value + "</text>" +
       [5, 6, 7, 8, 9, 10, 11, 12].map(function (v) { return '<text x="' + x(v) + '" y="32" text-anchor="middle" fill="#666">' + v + "</text>"; }).join("") +
-      '</svg><p class="note-demo">示意數值</p>';
+      '</svg>';
   }
 
   /* 通用折線圖 */
@@ -446,7 +438,7 @@
     var legend = o.lines.filter(function (l) { return l.label; }).map(function (l) {
       return '<span style="display:inline-flex;align-items:center;gap:6px;margin-right:16px"><svg width="34" height="10" style="display:inline;margin:0"><line x1="0" x2="34" y1="5" y2="5" stroke="' + l.color + '" stroke-width="4"' + (l.dash ? ' stroke-dasharray="8 6"' : "") + "/></svg>" + l.label + "</span>";
     }).join("");
-    return s + '<div class="small" style="text-align:center">' + legend + '</div><p class="note-demo">示意圖，數值僅供教學</p>';
+    return s + '<div class="small" style="text-align:center">' + legend + '</div>';
   }
 
   function heightChart(ck) {
@@ -459,9 +451,9 @@
       area: { lo: p3, hi: p97 },
       lines: [{ pts: p50, color: "#5aa36e", dash: true, w: 3, label: "同齡平均" }, { pts: ck.series, color: "#c0392b", dots: true, label: "病人" }]
     });
-    html = '<p class="small">淺綠色區域是同齡兒童身高的正常範圍（課本延伸）。</p>' + html;
+    html = '<p class="small">淺綠色區域是同齡兒童身高的正常範圍。</p>' + html;
     if (ck.iq) {
-      html += '<h3>學習能力測驗（示意）</h3><svg viewBox="0 0 520 120" font-size="16">' +
+      html += '<h3>學習能力測驗</h3><svg viewBox="0 0 520 120" font-size="16">' +
         '<text x="10" y="40">同齡平均</text><rect x="110" y="22" width="300" height="26" fill="#5aa36e"/><text x="418" y="41">100</text>' +
         '<text x="10" y="90">病人</text><rect x="110" y="72" width="' + (300 * ck.iq / 100) + '" height="26" fill="#c0392b"/><text x="' + (118 + 300 * ck.iq / 100) + '" y="91">' + ck.iq + "</text></svg>";
     }
@@ -621,12 +613,12 @@
         return '<div class="organ-group ' + cls + '"><h4>' + title + '</h4><div class="organ-grid">' +
           window.ORGANS.filter(function (o) { return ORGAN_SYS[o.id] === sys; }).map(function (o) { return btn("organ", o.id, o.name); }).join("") + "</div></div>";
       };
-      body = '<h3>③ 出問題的是哪個構造？</h3><p class="muted small">先選名稱，下一步再到圖上找出它的位置。</p>' +
+      body = '<h3>③ 出問題的是哪個構造？</h3>' +
         (P.c.path ? '<div class="path-box"><b>🔀 想一想訊息走哪條路：</b>' + P.c.path.map(function (r) { return '<div class="path-row"><span class="path-lab">' + r[0] + '</span>' + r[1].map(function (x) { return "<i>" + x + "</i>"; }).join('<span class="arr">→</span>') + "</div>"; }).join("") + "</div>" : "") +
         grp("neuro", "🧠 神經系統", "og-neuro") + grp("endo", "🧪 內分泌系統", "og-endo");
       can = !!a.organ;
     } else if (page === 2) {
-      body = '<h3>④ 「' + orgName(a.organ) + '」在哪裡？</h3><p class="muted small">在圖上點出它的位置。</p><div class="diagram-wrap fitdiag" id="bmap">' + window.ClinicArt.bodyMap(null, a.spotXY) + "</div>";
+      body = '<h3>④ 「' + orgName(a.organ) + '」在哪裡？</h3><div class="diagram-wrap fitdiag" id="bmap">' + window.ClinicArt.bodyMap(null, a.spotXY) + "</div>";
       can = !!a.spot;
     } else {
       body = "<h3>⑤ 激素的量怎麼了？</h3><div class=\"choices\">" + btn("level", "more", LEVEL_NAME.more) + btn("level", "less", LEVEL_NAME.less) + btn("level", "temp", LEVEL_NAME.temp) + btn("level", "inject", LEVEL_NAME.inject) + "</div>";
@@ -757,7 +749,7 @@
       "<p><b>" + esc(c.name) + "</b>" + (c.ext ? '<span class="tag">課本延伸</span>' : "") + "</p></div></div>" +
       '<div class="score-box' + (P.fxDone ? "" : " pop") + '"><div class="score-big" id="scoreNum">' + score + '</div><div class="muted small">分</div>' + starHTML(stars) + "</div></div>" +
       '<p class="small">正確答案：<b>' + esc(correctText()) + "</b>" + (P.dxOK ? "" : "<br>你的答案：" + esc(P.answerText || "")) + "</p>" + chips + "</div>" +
-      '<div class="card rx"><h3 style="margin-top:0">推理說明</h3><p>' + esc(c.explain) + '</p><div class="fb info">🎯 會考提醒：' + esc(c.tip) + '</div><p class="muted small">課本對應：' + c.section + "</p>" +
+      '<div class="card rx"><h3 style="margin-top:0">推理說明</h3><p>' + esc(c.explain) + '</p><div class="fb info">🎯 會考提醒：' + esc(c.tip) + '</div>' +
       '<div class="actions next-row"><button class="primary big" id="next">' + nextLabel + "</button></div></div></div>");
     var res = $(".result-head .avatar");
     if (res) res.classList.add(P.dxOK ? "happy" : "sad");
@@ -805,7 +797,7 @@
     var review = rs.filter(function (r) { if (r.stars > 1 || seenC[r.concept]) return false; seenC[r.concept] = 1; return true; });
     var p = S.player || {};
     h('<div class="report"><div class="head"><div class="row" style="flex-wrap:nowrap">' + (CFG.logo ? '<img class="logo" src="' + esc(CFG.logo) + '" alt="">' : "") +
-      '<div><div class="muted small">' + esc(CFG.school ? CFG.school + "・生物診療室" : "生物診療室") + "</div><h1>看診報告</h1>" +
+      '<div><div class="muted small">' + esc(CFG.school ? CFG.school + "・怪病診療室" : "怪病診療室") + "</div><h1>看診報告</h1>" +
       '<div class="meta"><span>座號 <b>' + esc(p.seat || "＿＿") + "</b></span><span>醫師 <b>" + esc(p.name || "＿＿＿") + "</b></span><span>" + MODE_NAME[S.mode] + "</span><span>" + dateStr + "</span></div></div></div>" +
       '<div class="head-right"><div class="sum"><div><small>平均</small><b>' + avg + "</b></div><div><small>星星</small><b>" + starSum + "/" + rs.length * 3 + '</b></div></div><div class="stamp"><div style="font-size:13px">評定</div><div>' + title + "</div></div></div></div>" +
       '<table class="small rtable"><tr><th>#</th><th>病例</th><th>你的診斷</th><th>結果</th><th>分數</th><th>星等</th></tr>' +
@@ -875,7 +867,7 @@
       var id = this.getAttribute("data-id"), c = window.CASES[id];
       var explain = c.explain.replace(/\{S\}半身/g, "一側半身").replace(/\{O\}側/g, "另一側").replace(/\{S\}|\{O\}/g, "");
       modal('<div class="row" style="flex-wrap:nowrap">' + av(id, "sm") + "<div><h2 style=\"margin:0\">" + esc(c.name) + (c.ext ? '<span class="tag">課本延伸</span>' : "") + "</h2>" + starHTML(book[id]) + "</div></div>" +
-        "<p>" + esc(explain) + '</p><div class="fb info">🎯 ' + esc(c.tip) + '</div><p class="muted small">課本對應：' + c.section + "</p>");
+        "<p>" + esc(explain) + '</p><div class="fb info">🎯 ' + esc(c.tip) + "</div>");
     });
     on("#back", renderHome);
   }
@@ -893,7 +885,7 @@
     var hasLocal = localStorage.getItem("clinic_book") || localStorage.getItem("clinic_best");
     var startLocal = hasLocal ? cloudData() : null;
     renderHome();
-    CLOUD.start({ title: "登入生物診療室", board: true, local: startLocal, merge: mergeData }).then(function (r) {
+    CLOUD.start({ title: "登入怪病診療室", board: true, local: startLocal, merge: mergeData }).then(function (r) {
       if (r.who) {
         var d = r.data || {};
         save("clinic_book", d.book || {}); save("clinic_best", d.best || {});
