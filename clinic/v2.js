@@ -87,7 +87,7 @@ window.V2 = {
       note: "阿茲海默症會越來越嚴重，需要長期照顧。" },
     N4: { dept: "neuro", tests: ["breath", "ruler", "sense"], organ: ["cerebellum", "cerebrum"], room: "rest", sprite: "adult_man",
       results: { breath: { type: "table", say: "呼氣酒精濃度 0.65 mg/L，遠超過酒駕標準", title: "酒測（呼氣酒精濃度）", head: ["項目", "張先生", "說明"],
-        rows: [["呼氣酒精濃度", "0.65 mg/L", "超過酒駕標準 0.15 mg/L 很多", false], ["意識", "清楚", "知道自己在哪裡", true], ["走路", "歪歪斜斜", "平衡、協調變差", false]] },
+        rows: [["呼氣酒精濃度", "0.65 mg/L", "超過酒駕標準 0.15 mg/L 很多", false], ["意識和反應", "反應變慢、說話含糊", "大腦受酒精影響", false], ["走路", "歪歪斜斜", "平衡、協調變差", false]] },
         sense: { type: "table", title: "感覺與動作測試", head: ["項目", "張先生", "一般人"], rows: [["手腳被輕碰、被針刺", "感覺得到、會痛", "感覺得到、會痛", true], ["手腳的力氣", "正常", "正常", true], ["走直線", "歪歪斜斜，走不成直線", "走得很穩", false], ["閉眼用手指碰鼻子", "對不準，碰到臉頰", "對得準", false]], say: "感覺和力氣正常，但平衡和協調變差。" } },
       note: "酒精會影響整個腦：大腦讓判斷和反應變慢，小腦讓走路不穩；喝太多還會抑制腦幹，危及生命。休息等酒精代謝掉就會慢慢恢復。" },
     N5: { dept: "neuro", need: "scan", tests: ["scan", "sense"], organ: "cerebrum", room: "rehab", sprite: "adult_woman",
