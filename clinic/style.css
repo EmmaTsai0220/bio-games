@@ -384,3 +384,9 @@ img.ic { width: 1.35em; height: 1.35em; vertical-align: -0.3em; object-fit: cont
 #stage.small .pt .top .mark { bottom: 24px; }
 #stage.small .pt .top .bar.clock { transform: scale(1.4); transform-origin: 50% 100%; }
 #stage .pt .top { z-index: 3; }
+
+.notes .sum1 { margin: 4px 0 2px; font-size: 14px; color: #1d6b5a; font-weight: 700; line-height: 1.5; }
+
+/* 坐在候診椅上：人物稍微往下，看起來像坐著 */
+.pt.seated img { transform: translateY(10px) scale(.94); transform-origin: 50% 100%; }
+.pt.seated.walk img { transform: none; }

@@ -237,7 +237,7 @@
     if (S.boosts.iv_pump_stand) sprite("iv_pump_stand", 0.15, 0.96, 55, "deco");
     // 候診椅
     var chairName = S.chair ? V.chairs[S.chair - 1].sprite : null;
-    if (chairName) [[0.66, 0.73], [0.72, 0.73], [0.78, 0.73]].forEach(function (q) { sprite(chairName, q[0], q[1], S.chair === 3 ? 95 : 80, "deco"); });
+    if (chairName) WAIT_SEATS.forEach(function (q) { sprite(chairName, q[0], q[1], S.chair === 3 ? 95 : 80, "deco"); });
     var dpos = { plant: [0.24, 0.98, 70], water_dispenser: [0.33, 0.97, 60], fish_tank: [0.30, 0.32, 110], tv: [0.72, 0.30, 120] };
     Object.keys(S.decor).forEach(function (k) { if (S.decor[k]) sprite(k, dpos[k][0], dpos[k][1], dpos[k][2], "deco"); });
     // 護理師
@@ -430,24 +430,33 @@
     p.el.style.left = (p.x - 28) + "px"; p.el.style.top = (p.y - 112) + "px"; p.el.style.zIndex = Math.round(p.y) + 5;
   }
 
+  var WAIT_SEATS = [[0.70, 0.79], [0.74, 0.75], [0.78, 0.71]];   // 候診椅和候診區第一排的位置
   // 站點上的站位（同一站多人時錯開）
   function spotOf(key, p) {
-    if (key === "doorIn") return P(0.94, 0.70 + (p.id % 3) * 0.05);
+    if (key === "doorIn") {   // 門口排隊：橫向錯開，不要疊在一起
+      var dn = G.patients.filter(function (q) { return q !== p && q.at === "doorIn"; }).map(function (q) { return q.dslot; }), di = 0;
+      while (dn.indexOf(di) >= 0) di++; p.dslot = di;
+      return P(0.95 - (di % 4) * 0.065, 0.71 + (di % 4) * 0.065 + Math.floor(di / 4) * 0.08);
+    }
     var s = ST[key], sp = s.spot || [s.u + 0.08, s.v + 0.08];
     var others = G.patients.filter(function (q) { return q !== p && q.at === key; }).length;
     if (key === "waiting") {
       var used = G.patients.filter(function (q) { return q !== p && q.at === "waiting"; }).map(function (q) { return q.seat; }), i = 0;
       while (used.indexOf(i) >= 0) i++;
       p.seat = i;
-      return P(0.66 + (i % 3) * 0.06, 0.68 + Math.floor(i / 3) * 0.07);
+      // 候診區排成橫排，每人左右間隔約 90px；有買候診椅時前 3 位坐在椅子上
+      var row = Math.floor(i / 3), k = i % 3, sp0 = WAIT_SEATS[k];
+      p.el.classList.toggle("seated", !!S.chair && row === 0);
+      return P(sp0[0] + 0.012 + row * 0.07 + (row % 2) * 0.02, sp0[1] + 0.012 + row * 0.07 - (row % 2) * 0.02);   // 後排錯開半格
     }
     if (key === "lab_neuroLab") { sp = ST.neuroLab.spot; key = "neuroLab"; }
     if (key === "reception") return P(sp[0] - others * 0.07, sp[1] + others * 0.07);   // 沿著櫃台並排，不要前後疊在一起
     if (key === "pharmacy") return P(sp[0] + others * 0.06, sp[1] - others * 0.06);
-    return P(sp[0] + others * 0.04, sp[1] + others * 0.05);
+    return P(sp[0] + others * 0.045, sp[1] - others * 0.045);   // 同一站多人時左右錯開，方便點
   }
 
   function moveTo(p, key, done) {
+    if (key !== "waiting") p.el.classList.remove("seated");
     var t = spotOf(key, p), legs = route(p.x, p.y, t.x, t.y);
     p.path = legs.slice();   // 陪同的人沿著同一條路走
     p.walking = true; p.at = key; p.el.classList.add("walk");
@@ -646,7 +655,7 @@
       if (!G.closing && G.t >= G.nextAt) spawn();
       var drain = 100 / V.patienceTime * (1 - calm() / 100);
       G.patients.slice().forEach(function (p) {
-        if (!p.walking && IDLE[p.st]) {
+        if (!p.walking && IDLE[p.st] && p.result !== "ok") {   // 診斷正確後就不會被氣走
           p.pat -= drain * dt;
           if (p.pat <= 0) { p.pat = 0; if (!G.modal) { leave(p, "left"); return; } }   // 視窗開著時先不讓病人離開，關掉後才走
         }
@@ -786,7 +795,7 @@
     return '<div class="phead"><img src="' + img(p.c.v.sprite) + '" alt=""><div><div class="who">' + esc(p.c.who) + (p.ret ? '<span class="badge">回診</span>' : "") +
       '</div><div class="say">「' + esc(p.c.complaint) + '」</div></div>' + (extra || "") + "</div>";
   }
-  function mistake(p) { p.pat = Math.max(0, p.pat - V.mistakeCost); }
+  function mistake(p) { p.pat = Math.max(p.result === "ok" ? 10 : 0, p.pat - V.mistakeCost); }   // 診斷正確後耐心不會扣到 0
 
   // 1. 問診＋分科
   function openAsk(p) {
@@ -865,19 +874,23 @@
   }
 
   // 3. 診斷：檢查紀錄寫成文字或小表格
-  function noteOf(r) {
+  // 診斷時的檢查紀錄：表格或文字結果，加上檢查時的小總結（看圖小題答過才顯示解說）
+  function noteOf(r, done) {
     if (!r) return "：沒有找到有用的線索";
-    if (r.extra) return noteOf({ type: "table", head: r.extra.head, rows: r.extra.rows });
     var yn = function (v) { return v === true ? "✔ 正常" : v === false ? "✘ 異常" : "—"; };
-    if (r.type === "table" && r.rows) return '<table class="mini"><tr>' + r.head.map(function (h) { return "<th>" + esc(h) + "</th>"; }).join("") + "</tr>" +
-      r.rows.map(function (w) { return '<tr class="' + (w[3] === false ? "lost" : "") + '"><td>' + esc(w[0]) + "</td><td><b>" + esc(w[1]) + "</b></td><td>" + esc(w[2]) + "</td></tr>"; }).join("") + "</table>";
-    if (r.type === "sense" && r.rows) return '<table class="mini"><tr><th>部位</th><th>感覺</th><th>動作</th></tr>' +
-      r.rows.map(function (w) { return '<tr class="' + (w[1] ? "" : "lost") + '"><td>' + esc(w[0]) + "</td><td>" + yn(w[1]) + "</td><td>" + yn(w[2]) + "</td></tr>"; }).join("") + "</table>";
-    return "：" + esc(r.say || (r.quiz ? r.quiz.explain : "有發現異常"));
+    var t = r.extra ? { type: "table", head: r.extra.head, rows: r.extra.rows } : r, body = "";
+    if (t.type === "table" && t.rows) body = '<table class="mini"><tr>' + t.head.map(function (h) { return "<th>" + esc(h) + "</th>"; }).join("") + "</tr>" +
+      t.rows.map(function (w) { return '<tr class="' + (w[3] === false ? "lost" : "") + '"><td>' + esc(w[0]) + "</td><td><b>" + esc(w[1]) + "</b></td><td>" + esc(w[2]) + "</td></tr>"; }).join("") + "</table>";
+    else if (t.type === "sense" && t.rows) body = '<table class="mini"><tr><th>部位</th><th>感覺</th><th>動作</th></tr>' +
+      t.rows.map(function (w) { return '<tr class="' + (w[1] ? "" : "lost") + '"><td>' + esc(w[0]) + "</td><td>" + yn(w[1]) + "</td><td>" + yn(w[2]) + "</td></tr>"; }).join("") + "</table>";
+    if (body) { if (r.say) body += '<p class="sum1">' + esc(r.say) + "</p>"; }
+    else body = "：" + esc(r.say || (r.quiz && done ? "" : r.quiz ? "已做檢查（看圖小題還沒回答）" : "有發現異常"));
+    if (r.quiz && done) body += '<p class="sum1">💡 ' + esc(r.quiz.explain) + "</p>";
+    return body;
   }
   function openDx(p) {
     var d = p.c.v.dept, pick = { organ: [], level: null }, ans = [].concat(p.c.v.organ), need = ans.length;
-    var notes = p.tests.map(function (t) { return '<li><b>' + esc(V.tests[t].name) + '</b>' + noteOf(resultOf(p, t)) + "</li>"; }).join("");
+    var notes = p.tests.map(function (t) { return '<li><b>' + esc(V.tests[t].name) + '</b>' + noteOf(resultOf(p, t), p["q_" + p.c.id + t] != null) + "</li>"; }).join("");
     var orgs = V.organs[d].map(function (o) { return '<button class="org ' + d + '" data-o="' + o[0] + '">' + o[1] + "</button>"; }).join("");
     var lv = d === "endo" ? '<h4 id="lvq">先選構造，再判斷激素的量</h4><div class="opts" id="lv">' + V.levels.map(function (l) { return '<button class="lvl" data-l="' + l[0] + '">' + l[1] + "</button>"; }).join("") + "</div>" : "";
     var m = modal(ptHead(p) + '<div class="dxgrid"><div><h3 class="ttl">📋 檢查紀錄</h3><ul class="notes">' + (notes || "<li>沒有做檢查</li>") + '</ul></div><div><h3 class="ttl">🩺 下診斷</h3><h4>哪個構造出了問題？<small class="muted">（選 ' + need + ' 個）</small></h4><div class="opts">' + orgs + "</div>" + lv + "</div></div>" +
@@ -903,7 +916,7 @@
         p.result = "wrong"; mistake(p); p.st = "needPay"; hurry(p);
         modal('<div class="verdict bad"><div class="big">😵 診斷錯了⋯⋯</div><p class="key">💡 提示：' + esc(p.c.hint || "") + '</p><p>病人先去繳費（只付一半），<b>明天會再來回診</b>，到時候再挑戰一次！</p><div class="row end"><button class="primary" id="ok2">知道了</button></div></div>'); shake($("#modal .sheet"));
       }
-      $("#ok2").onclick = function () { closeModal(); if (p.result === "ok" && p.c.v.leave) { pay(p); return; } if (p.pat <= 0) leave(p, "left"); else { toWaiting(p); } };
+      $("#ok2").onclick = function () { closeModal(); if (p.result === "ok" && p.c.v.leave) { pay(p); return; } if (p.pat <= 0 && p.result !== "ok") leave(p, "left"); else { if (p.pat < 30 && p.result === "ok") p.pat = 30; toWaiting(p); } };
     };
   }
 
@@ -1096,7 +1109,7 @@
   };
   stage.addEventListener("click", function (e) { if (e.target === stage || e.target.closest("svg.room")) unselect(); });
 
-  window.Clinic2 = { S: function () { return S; }, G: function () { return G; }, send: send, spawn: spawn, targetOf: targetOf, route: route, nav: function () { return NAV.length; }, P: P };
+  window.Clinic2 = { S: function () { return S; }, G: function () { return G; }, send: send, wait: function (p) { toWaiting(p); }, spawn: spawn, targetOf: targetOf, route: route, nav: function () { return NAV.length; }, P: P };
 
   hud();
   drawRoom();
