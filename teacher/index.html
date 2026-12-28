@@ -55,6 +55,7 @@
       <h3 style="margin-top:0">管理</h3>
       <div class="bar">
         <button class="ghost" id="resetBoard">重置本班此遊戲排行榜</button>
+        <button class="ghost" id="resetAll">重置全校此遊戲排行榜（所有班級）</button>
         <button class="danger" id="wipe">刪除本班所有資料（學年結束用）</button>
       </div>
       <p class="muted">重置排行榜只會清掉分數，學生的遊戲進度保留。刪除本班所有資料會清掉這個班所有學生的登入、進度與分數，無法復原。</p>
@@ -133,6 +134,16 @@ $('#resetBoard').onclick = async () => {
   if (!confirm(`確定重置 ${s.cls} 班「${$('#game').selectedOptions[0].text}」的排行榜？學生進度會保留。`)) return;
   const sc = await F.getDocs(F.query(F.collection(db, 'scores'), F.where('game', '==', s.game), F.where('school', '==', s.school), F.where('cls', '==', s.cls)));
   await Promise.all(sc.docs.map(d => F.deleteDoc(d.ref))); msg(`已清除 ${sc.size} 筆分數`); load();
+};
+
+$('#resetAll').onclick = async () => {
+  const school = $('#school').value, game = $('#game').value, gname = $('#game').selectedOptions[0].text;
+  if (!confirm(`確定清空全校所有班級「${gname}」的排行榜？學生進度會保留，分數清掉後無法復原。`)) return;
+  msg('清除中…');
+  try {
+    const sc = await F.getDocs(F.query(F.collection(db, 'scores'), F.where('game', '==', game), F.where('school', '==', school)));
+    await Promise.all(sc.docs.map(d => F.deleteDoc(d.ref))); msg(`已清除全校 ${sc.size} 筆分數`); if (last) load();
+  } catch (e) { msg('清除失敗：' + (e.code === 'permission-denied' ? '這個帳號沒有老師權限。' : e.message)); }
 };
 
 $('#wipe').onclick = async () => {

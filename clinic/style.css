@@ -390,3 +390,6 @@ img.ic { width: 1.35em; height: 1.35em; vertical-align: -0.3em; object-fit: cont
 /* 坐在候診椅上：人物稍微往下，看起來像坐著 */
 .pt.seated img { transform: translateY(10px) scale(.94); transform-origin: 50% 100%; }
 .pt.seated.walk img { transform: none; }
+/* 護理師、藥師的名牌 */
+.obj.staff .staffname { position: absolute; left: 50%; bottom: -22px; transform: translateX(-50%); white-space: nowrap; font-size: 15px; font-weight: 700; background: #fde4ec; color: #8a2a4a; padding: 0 6px; border-radius: 8px; box-shadow: 0 2px 0 rgba(0,0,0,.08); }
+#stage.small .obj.staff .staffname { font-size: 24px; bottom: -32px; }

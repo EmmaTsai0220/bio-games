@@ -11,12 +11,14 @@
 
   /* ---------- 存檔 ---------- */
   var KEY = "clinic2_save";
+  // 排行榜計分版本：2＝比天數和錢。沒有 scoreV 的是舊存檔（比診斷人數），補上天數，錢從 0 開始累計
+  function upSave(s) { if (!s.scoreV) { s.scoreV = 1; s.dayDone = Math.max(0, (s.day || 1) - 1); s.earned = 0; } return s; }
   function fresh() {
-    return { day: 1, money: V.startMoney, owned: {}, nurses: {}, nurseLv: 0, slots: { rehab: 1, rest: 1, icu: 1, care: 1, endo: 1 },
+    return { scoreV: 2,  day: 1, money: V.startMoney, owned: {}, nurses: {}, nurseLv: 0, slots: { rehab: 1, rest: 1, icu: 1, care: 1, endo: 1 },
       chair: 0, decor: {}, boosts: {}, colors: { wall: 0, floor: 0, win: 0 }, ownedColors: { wall: [0], floor: [0], win: [0] },
       seen: [], returns: [], book: {}, hints: V.hints, served: 0, rooms: {}, rep: 0, okTotal: 0 };
   }
-  var S = (function () { try { var s = JSON.parse(localStorage.getItem(KEY)); if (s && s.day) { s = Object.assign(fresh(), s); if (!s.slots.icu) s.slots.icu = 1; if (!s.rooms) s.rooms = {}; if (s.nurses && s.nurses.cash) { s.nurses.rec = true; s.nurses.cash = false; }
+  var S = (function () { try { var s = JSON.parse(localStorage.getItem(KEY)); if (s && s.day) { s = Object.assign(fresh(), upSave(s)); if (!s.slots.icu) s.slots.icu = 1; if (!s.rooms) s.rooms = {}; if (s.nurses && s.nurses.cash) { s.nurses.rec = true; s.nurses.cash = false; }
       if (s.owned.xray || s.owned.scan) s.rooms.imaging = true; if (s.owned.hormone || s.owned.calcium || s.owned.heart || s.owned.puberty) s.rooms.labCenter = true; return s; } } catch (e) {} return fresh(); })();
   var CLOUD = window.BioCloud || null;
   function persist() {
@@ -241,10 +243,12 @@
     var dpos = { plant: [0.24, 0.98, 70], water_dispenser: [0.33, 0.97, 60], fish_tank: [0.30, 0.32, 110], tv: [0.72, 0.30, 120] };
     Object.keys(S.decor).forEach(function (k) { if (S.decor[k]) sprite(k, dpos[k][0], dpos[k][1], dpos[k][2], "deco"); });
     // 護理師
-    if (S.nurses.rec) sprite("nurse_reception", 0.82, 0.42, 58, "staff");
-    if (S.nurses.pharm) sprite("nurse_cashier", 0.37, 0.80, 58, "staff");
+    // 站在櫃台旁邊（不站在櫃台後面，才不會被擋住看不到），頭上掛名牌
+    function staffTag(el, t) { el.insertAdjacentHTML("beforeend", '<div class="name staffname">' + t + '</div>'); return el; }
+    if (S.nurses.rec) staffTag(sprite("nurse_reception", 0.955, 0.45, 58, "staff"), "櫃台護理師");
+    if (S.nurses.pharm) staffTag(sprite("nurse_cashier", 0.33, 0.97, 58, "staff"), "藥師");
     NUR = null;
-    if (S.nurses.guide) { var gh = P(0.84, 0.66); NUR = { el: sprite("nurse_guide", 0.84, 0.66, 58, "staff"), home: gh, x: gh.x, y: gh.y, busy: false }; }
+    if (S.nurses.guide) { var gh = P(0.84, 0.66); NUR = { el: staffTag(sprite("nurse_guide", 0.84, 0.66, 58, "staff"), "帶位護理師"), home: gh, x: gh.x, y: gh.y, busy: false }; }
     stage.insertAdjacentHTML("beforeend", '<div id="finger" class="finger" hidden>👆</div><div id="coinBub" class="coinbub" hidden></div>');
     $("#coinBub").addEventListener("click", function (e) { e.stopPropagation(); collect(); });
     makeDir();
@@ -960,19 +964,22 @@
   // 排行榜：比累計診斷正確的病人數，同分比病歷本收集到（診斷正確過）的病例數
   function sendScore() {
     if (!CLOUD || !CLOUD.submitScore || !CLOUD.who || !CLOUD.who()) return Promise.resolve();
-    var got = Object.keys(S.book).filter(function (k) { return S.book[k].ok; }).length;
-    return Promise.resolve(CLOUD.submitScore(Math.min(100000, S.okTotal || 0), got)).catch(function () {});
+    // 排行榜：先比完成了幾天，同天數再比累計賺到的錢（買東西不會讓名次下降）
+    var force = S.scoreV !== 2;   // 舊版是比診斷正確人數，第一次送新分數時直接蓋掉
+    return Promise.resolve(CLOUD.submitScore(Math.min(100000, S.dayDone || 0), Math.min(100000, Math.round(S.earned || 0)), force))
+      .then(function (ok) { if (force && ok) { S.scoreV = 2; persist(); } }).catch(function () {});
   }
   function openRank() {
     if (!CLOUD || !CLOUD.showBoard) return toast("目前連不上排行榜");
     var wasG = G && !G.paused; if (wasG) G.paused = true;
-    sendScore().then(function () { return CLOUD.showBoard({ title: "怪病診療室排行榜", note: "比的是累計「診斷正確」的病人數；同分時，病歷本收集到的病例越多越前面。", unit: "人" }).then(function () {
+    sendScore().then(function () { return CLOUD.showBoard({ title: "怪病診療室排行榜", note: "先比完成了幾天，天數一樣再比累計賺到的錢。", unit: "天", fmt: function (d, m) { return "第 " + d + " 天・$" + m; } }).then(function () {
       var c = document.querySelector(".bc-ov #bc-close");
       if (c) c.addEventListener("click", function () { if (wasG && G) G.paused = false; }); else if (wasG && G) G.paused = false;
     }); });
   }
   function endDay() {
-    collect(); sendScore();
+    collect();
+    if (!G.counted) { G.counted = true; S.dayDone = Math.max(S.dayDone || 0, S.day); S.earned = (S.earned || 0) + G.income; persist(); sendScore(); }   // 看解說再回來會重跑 endDay，只算一次
     var ok = G.log.filter(function (l) { return l.how === "ok"; }).length, wrong = G.log.filter(function (l) { return l.how === "wrong"; }).length, left = G.log.filter(function (l) { return l.how === "left"; }).length;
     var order = G.log.slice().sort(function (a, b) { var r = { wrong: 0, left: 1, ok: 2 }; return r[a.how] - r[b.how]; });
     var rows = order.map(function (l, i) { return '<button class="bk ' + l.how + '" data-i="' + i + '"><b>' + { ok: "✅", wrong: "❌", left: "😠" }[l.how] + "</b> " + esc(l.who.split("，")[0]) + "<small>" + esc(l.c.name) + "</small></button>"; }).join("");
@@ -1089,7 +1096,7 @@
     $("#go").onclick = function () { S.served = 1; persist(); startDay(); };
     $("#rank2").onclick = openRank;
     if (CLOUD && CLOUD.badge) $("#whoSlot").appendChild(CLOUD.badge([KEY]));
-    if (started) $("#reset").onclick = function () { if (window.confirm("確定要重新開始嗎？錢和買過的東西都會清掉。")) { S = fresh(); persist(); home(); } };
+    if (started) $("#reset").onclick = function () { if (window.confirm("確定要重新開始嗎？錢和買過的東西都會清掉。")) { var sv = S.scoreV; S = fresh(); S.scoreV = sv || 2; persist(); home(); } };
     hud();
   }
   $("#bRank").onclick = openRank;
@@ -1116,7 +1123,7 @@
   if (CLOUD && CLOUD.init) {
     CLOUD.init("clinic2");
     CLOUD.start({ local: S, title: "登入怪病診療室", board: true }).then(function (r) {
-      if (r && r.data && r.data.day) { S = Object.assign(fresh(), r.data); persist(); }
+      if (r && r.data && r.data.day) { S = Object.assign(fresh(), upSave(r.data)); persist(); }
       else if (r && r.who) { S = fresh(); persist(); }   // 換人後這位同學沒有雲端存檔：從第 1 天開始，不接別人的進度
       home(); drawRoom(); }, function () { home(); });
   } else home();
