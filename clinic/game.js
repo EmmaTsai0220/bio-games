@@ -931,18 +931,17 @@
   }
   // 排行榜：比累計診斷正確的病人數，同分比病歷本收集到（診斷正確過）的病例數
   function sendScore() {
-    if (!CLOUD || !CLOUD.submitScore || !CLOUD.who || !CLOUD.who()) return;
+    if (!CLOUD || !CLOUD.submitScore || !CLOUD.who || !CLOUD.who()) return Promise.resolve();
     var got = Object.keys(S.book).filter(function (k) { return S.book[k].ok; }).length;
-    CLOUD.submitScore(Math.min(100000, S.okTotal || 0), got);
+    return Promise.resolve(CLOUD.submitScore(Math.min(100000, S.okTotal || 0), got)).catch(function () {});
   }
   function openRank() {
     if (!CLOUD || !CLOUD.showBoard) return toast("目前連不上排行榜");
     var wasG = G && !G.paused; if (wasG) G.paused = true;
-    sendScore();
-    CLOUD.showBoard({ title: "怪病診療室排行榜", note: "比的是累計「診斷正確」的病人數；同分時，病歷本收集到的病例越多越前面。", unit: "人" }).then(function () {
+    sendScore().then(function () { return CLOUD.showBoard({ title: "怪病診療室排行榜", note: "比的是累計「診斷正確」的病人數；同分時，病歷本收集到的病例越多越前面。", unit: "人" }).then(function () {
       var c = document.querySelector(".bc-ov #bc-close");
       if (c) c.addEventListener("click", function () { if (wasG && G) G.paused = false; }); else if (wasG && G) G.paused = false;
-    });
+    }); });
   }
   function endDay() {
     collect(); sendScore();
@@ -1057,10 +1056,11 @@
     var started = S.day > 1 || S.served;
     var m = $("#modal"); m.hidden = false;
     var cast = ["old_man", "jh_girl", "nurse_reception", "doctor", "nurse_guide", "jh_boy", "old_woman"].map(function (n, i) { return '<img src="' + img(n) + '" alt="" style="animation-delay:' + (i * 0.12) + 's">'; }).join("");
-    m.innerHTML = '<div class="sheet home pop"><div class="hero"><div class="logo"><small>神經 × 內分泌</small>怪病診療室</div><p>經營你的診所，找出病人到底是哪裡出了問題！</p><div class="cast">' + cast + "</div></div>" + helpHTML() +
+    m.innerHTML = '<div class="sheet home pop"><div class="hero"><div class="logo"><small>神經 × 內分泌</small>怪病診療室</div><p>經營你的診所，找出病人到底是哪裡出了問題！</p><div id="whoSlot"></div><div class="cast">' + cast + "</div></div>" + helpHTML() +
       '<div class="row end"><button class="ghost" id="rank2">🏆 排行榜</button>' + (started ? '<button class="ghost" id="reset">重新開始</button>' : "") + '<button class="primary big" id="go">' + (started ? "▶ 繼續第 " + S.day + " 天" : "▶ 開始看診") + "</button></div></div>";
     $("#go").onclick = function () { S.served = 1; persist(); startDay(); };
     $("#rank2").onclick = openRank;
+    if (CLOUD && CLOUD.badge) $("#whoSlot").appendChild(CLOUD.badge([KEY]));
     if (started) $("#reset").onclick = function () { if (window.confirm("確定要重新開始嗎？錢和買過的東西都會清掉。")) { S = fresh(); persist(); home(); } };
     hud();
   }
@@ -1087,6 +1087,9 @@
   drawRoom();
   if (CLOUD && CLOUD.init) {
     CLOUD.init("clinic2");
-    CLOUD.start({ local: S, title: "登入怪病診療室", board: true }).then(function (r) { if (r && r.data && r.data.day) { S = Object.assign(fresh(), r.data); persist(); } home(); drawRoom(); }, function () { home(); });
+    CLOUD.start({ local: S, title: "登入怪病診療室", board: true }).then(function (r) {
+      if (r && r.data && r.data.day) { S = Object.assign(fresh(), r.data); persist(); }
+      else if (r && r.who) { S = fresh(); persist(); }   // 換人後這位同學沒有雲端存檔：從第 1 天開始，不接別人的進度
+      home(); drawRoom(); }, function () { home(); });
   } else home();
 })();
