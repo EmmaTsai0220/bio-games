@@ -129,7 +129,7 @@
   window.addEventListener('pagehide', function () { if (saveTimer) { clearTimeout(saveTimer); flush(); } });
 
   /* ---------- 排行榜 ---------- */
-  function submitScore(score, tie) {
+  function submitScore(score, tie, force) {   // force：換了計分方式時，直接蓋掉舊紀錄
     var w = readWho(); if (!w || !game) return Promise.resolve(false);
     score = Math.max(0, Math.round(Number(score) || 0)); tie = Math.max(0, Math.round(Number(tie) || 0));
     var sid = sidOf(w);
@@ -137,7 +137,7 @@
       var ref = c.F.doc(c.db, 'scores', game + '__' + sid);
       return c.F.getDoc(ref).then(function (snap) {
         var old = snap.exists() ? snap.data() : null;
-        if (old && (old.score > score || (old.score === score && old.tie >= tie))) return false;
+        if (!force && old && (old.score > score || (old.score === score && old.tie >= tie))) return false;
         return c.F.setDoc(ref, {
           game: game, sid: sid, school: w.school, cls: w.cls, grade: w.cls.charAt(0),
           surname: w.surname, label: labelOf(w), score: score, tie: tie, at: Date.now()
@@ -241,7 +241,7 @@
       list.innerHTML = '<li>載入中…</li>';
       board(scope).then(function (rows) {
         list.innerHTML = rows.length ? rows.map(function (r) {
-          return '<li class="' + (r.me ? 'me' : '') + '"><span class="bc-rk">' + r.rank + '</span><span class="bc-nm">' + esc(r.label) + (r.me ? '（你）' : '') + '</span><span class="bc-sc">' + r.score + ' ' + esc(unit) + '</span></li>';
+          return '<li class="' + (r.me ? 'me' : '') + '"><span class="bc-rk">' + r.rank + '</span><span class="bc-nm">' + esc(r.label) + (r.me ? '（你）' : '') + '</span><span class="bc-sc">' + (opts.fmt ? esc(opts.fmt(r.score, r.tie)) : r.score + ' ' + esc(unit)) + '</span></li>';
         }).join('') : '<li>還沒有人上榜，快來搶第一！</li>';
       }).catch(function () { list.innerHTML = '<li>連不上網路，請稍後再試。</li>'; });
     }
