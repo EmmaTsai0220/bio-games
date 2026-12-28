@@ -14,7 +14,7 @@
   function fresh() {
     return { day: 1, money: V.startMoney, owned: {}, nurses: {}, nurseLv: 0, slots: { rehab: 1, rest: 1, icu: 1, care: 1, endo: 1 },
       chair: 0, decor: {}, boosts: {}, colors: { wall: 0, floor: 0, win: 0 }, ownedColors: { wall: [0], floor: [0], win: [0] },
-      seen: [], returns: [], book: {}, hints: V.hints, served: 0, rooms: {}, rep: 0 };
+      seen: [], returns: [], book: {}, hints: V.hints, served: 0, rooms: {}, rep: 0, okTotal: 0 };
   }
   var S = (function () { try { var s = JSON.parse(localStorage.getItem(KEY)); if (s && s.day) { s = Object.assign(fresh(), s); if (!s.slots.icu) s.slots.icu = 1; if (!s.rooms) s.rooms = {}; if (s.nurses && s.nurses.cash) { s.nurses.rec = true; s.nurses.cash = false; }
       if (s.owned.xray || s.owned.scan) s.rooms.imaging = true; if (s.owned.hormone || s.owned.calcium || s.owned.heart || s.owned.puberty) s.rooms.labCenter = true; return s; } } catch (e) {} return fresh(); })();
@@ -73,7 +73,7 @@
   app.innerHTML =
     '<header class="hud"><div class="brand"><span>🏥</span>怪病診療室</div>' +
     '<div class="chip day" id="hDay"></div><div class="chip clock"><i class="ring" id="hRing"></i><span id="hClock"></span></div><div class="chip cash"><i class="coin">$</i><span id="hMoney"></span></div><div class="chip rep"><b>⭐</b><span id="hRep"></span><i class="rbar"><i id="hRepBar"></i></i></div>' +
-    '<div class="sp"></div><button class="hbtn shopb" id="bShop">🛒<span>商店</span></button><button class="hbtn" id="bBook">📒<span>病歷本</span></button><button class="hbtn" id="bHelp">❔<span>玩法</span></button></header>' +
+    '<div class="sp"></div><button class="hbtn shopb" id="bShop">🛒<span>商店</span></button><button class="hbtn" id="bBook">📒<span>病歷本</span></button><button class="hbtn" id="bRank">🏆<span>排行榜</span></button><button class="hbtn" id="bHelp">❔<span>玩法</span></button></header>' +
     '<div class="tipbar"><i class="tipicon" id="tipI">💡</i><span id="tip"></span></div>' +
     '<main id="sceneWrap"><div id="stage"></div><div class="zoom"><button id="zIn" aria-label="放大">＋</button><button id="zOut" aria-label="縮小">－</button></div><div class="draghint">✋ 可以拖曳畫面看其他地方</div></main><div id="plist"></div>' +
     '<div id="modal" class="modal" hidden></div><div id="toast" class="toast"></div><div id="banner" class="banner" hidden></div>';
@@ -615,6 +615,7 @@
     if (repLv() > lv0) { var un = Object.keys(ST).filter(function (k) { return ST[k].plot && ST[k].plot.lv === repLv(); }).map(function (k) { return ST[k].label; });
       setTimeout(function () { banner("⭐ 診所升到 Lv" + repLv() + "！", "口碑越來越好，病人更信任你了"); }, 600); }
     S.book[p.c.id] = { ok: how === "ok", day: S.day };
+    if (how === "ok") S.okTotal = (S.okTotal || 0) + 1;
     if (how === "wrong" && S.returns.indexOf(p.c.id) < 0) S.returns.push(p.c.id);
     if (how === "left") { p.el.classList.add("angry"); var mk = p.el.querySelector(".mark"); mk.innerHTML = icon("angry"); mk.dataset.k = "angry"; mk.className = "mark on"; floatText(p, "💢 等太久，生氣走了", "bad"); }
     var d = P(1.06, 0.72);
@@ -928,8 +929,23 @@
     drawRoom(); hud(); setTip(""); banner("☀️ DAY " + S.day, got.length ? "🎁 今天開放新檢查：" + got.join("、") : "開始看診！病人陸續上門");
     last = 0; requestAnimationFrame(tick);
   }
+  // 排行榜：比累計診斷正確的病人數，同分比病歷本收集到（診斷正確過）的病例數
+  function sendScore() {
+    if (!CLOUD || !CLOUD.submitScore || !CLOUD.who || !CLOUD.who()) return;
+    var got = Object.keys(S.book).filter(function (k) { return S.book[k].ok; }).length;
+    CLOUD.submitScore(Math.min(100000, S.okTotal || 0), got);
+  }
+  function openRank() {
+    if (!CLOUD || !CLOUD.showBoard) return toast("目前連不上排行榜");
+    var wasG = G && !G.paused; if (wasG) G.paused = true;
+    sendScore();
+    CLOUD.showBoard({ title: "怪病診療室排行榜", note: "比的是累計「診斷正確」的病人數；同分時，病歷本收集到的病例越多越前面。", unit: "人" }).then(function () {
+      var c = document.querySelector(".bc-ov #bc-close");
+      if (c) c.addEventListener("click", function () { if (wasG && G) G.paused = false; }); else if (wasG && G) G.paused = false;
+    });
+  }
   function endDay() {
-    collect();
+    collect(); sendScore();
     var ok = G.log.filter(function (l) { return l.how === "ok"; }).length, wrong = G.log.filter(function (l) { return l.how === "wrong"; }).length, left = G.log.filter(function (l) { return l.how === "left"; }).length;
     var order = G.log.slice().sort(function (a, b) { var r = { wrong: 0, left: 1, ok: 2 }; return r[a.how] - r[b.how]; });
     var rows = order.map(function (l, i) { return '<button class="bk ' + l.how + '" data-i="' + i + '"><b>' + { ok: "✅", wrong: "❌", left: "😠" }[l.how] + "</b> " + esc(l.who.split("，")[0]) + "<small>" + esc(l.c.name) + "</small></button>"; }).join("");
@@ -1042,11 +1058,13 @@
     var m = $("#modal"); m.hidden = false;
     var cast = ["old_man", "jh_girl", "nurse_reception", "doctor", "nurse_guide", "jh_boy", "old_woman"].map(function (n, i) { return '<img src="' + img(n) + '" alt="" style="animation-delay:' + (i * 0.12) + 's">'; }).join("");
     m.innerHTML = '<div class="sheet home pop"><div class="hero"><div class="logo"><small>神經 × 內分泌</small>怪病診療室</div><p>經營你的診所，找出病人到底是哪裡出了問題！</p><div class="cast">' + cast + "</div></div>" + helpHTML() +
-      '<div class="row end">' + (started ? '<button class="ghost" id="reset">重新開始</button>' : "") + '<button class="primary big" id="go">' + (started ? "▶ 繼續第 " + S.day + " 天" : "▶ 開始看診") + "</button></div></div>";
+      '<div class="row end"><button class="ghost" id="rank2">🏆 排行榜</button>' + (started ? '<button class="ghost" id="reset">重新開始</button>' : "") + '<button class="primary big" id="go">' + (started ? "▶ 繼續第 " + S.day + " 天" : "▶ 開始看診") + "</button></div></div>";
     $("#go").onclick = function () { S.served = 1; persist(); startDay(); };
+    $("#rank2").onclick = openRank;
     if (started) $("#reset").onclick = function () { if (window.confirm("確定要重新開始嗎？錢和買過的東西都會清掉。")) { S = fresh(); persist(); home(); } };
     hud();
   }
+  $("#bRank").onclick = openRank;
   $("#bHelp").onclick = function () { if (!G) return; G.paused = true; var m = modal(helpHTML() + '<div class="row end"><button class="primary" id="back">回到遊戲</button></div>'); $("#back", m).onclick = function () { G.paused = false; closeModal(); }; };
   $("#bShop").onclick = function () { if (!G || G.modal) return; toast("🛒 看診時間不能採購，今天結束後再一起買喔！"); };
   $("#bBook").onclick = function () {
@@ -1069,6 +1087,6 @@
   drawRoom();
   if (CLOUD && CLOUD.init) {
     CLOUD.init("clinic2");
-    CLOUD.start({ local: S, title: "登入怪病診療室" }).then(function (r) { if (r && r.data && r.data.day) { S = Object.assign(fresh(), r.data); persist(); } home(); drawRoom(); }, function () { home(); });
+    CLOUD.start({ local: S, title: "登入怪病診療室", board: true }).then(function (r) { if (r && r.data && r.data.day) { S = Object.assign(fresh(), r.data); persist(); } home(); drawRoom(); }, function () { home(); });
   } else home();
 })();
