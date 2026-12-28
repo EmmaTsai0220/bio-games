@@ -6,7 +6,7 @@ const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;'
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 let KEY = 'growth-rpg-v1';
 const W = 14, H = 10;
-const SOLID = new Set(['#', 'T', 'B', 'S', 'D', 'K', 'W', '~']);
+const SOLID = new Set(['#', 'T', 'B', 'S', 'D', 'K', 'W', '~', 'M', 'C', 'P', '+', 'L', 'N', 'E', 'O', 'G', 'H', 'V', 'Y', 'J', 'Q', 'Z']);
 const STATN = { fit: '體能', react: '反應力', focus: '專注力', sugar: '血糖穩定', calm: '抗壓力' };
 
 let S = null;           // 存檔狀態
@@ -46,7 +46,10 @@ const RATIO = { m: { 0: .29, 2: .51, 9: .78, 12: .87, 13: .92, 14: .95, 15: .97,
                 f: { 0: .31, 2: .54, 9: .83, 12: .94, 13: .96, 14: .98, 15: .99, 16: 1, 18: 1, 20: 1 } };
 function adultH() { return (S.g === 'm' ? 171 : 159) + S.fam + Math.max(-3, Math.min(6, S.stats.h)); }
 function heightAt(age) { return Math.round(adultH() * RATIO[S.g][age]); }
-const level = () => Math.floor(S.xp / 60) + 1;
+// 升等越來越難：從第 n 級升到 n+1 級需要 40 + 15×(n−1) XP
+const lvCost = n => 40 + 15 * (n - 1);
+const lvInfo = () => { let lv = 1, rest = S.xp; while (rest >= lvCost(lv)) { rest -= lvCost(lv); lv++; } return { lv, rest, need: lvCost(lv) }; };
+const level = () => lvInfo().lv;
 /* 升級獎勵：稱號＋角色配件（只改外觀，不影響答題） */
 const RANKS = [
   { lv: 1, t: '新生寶寶' },
@@ -100,7 +103,8 @@ function record(tag, ok, vis = ok) {
   FX.answer(vis, xp); setMood(vis ? 'happy' : 'sad');
   extraInit();
   if (ok) { S.combo++; if (S.combo % 3 === 0) { S.xp += 5; setTimeout(() => FX.text(FX.pt.x, FX.pt.y - 56, `連對 ${S.combo} 題！+5 XP`, 'win'), 350); } }
-  else { S.combo = 0; hpLose(); }
+  else { S.combo = 0; if (!missed) hpLose(); }
+  missed = false;
   hud();
   if (level() > lv0) levelUp();
 }
@@ -128,10 +132,20 @@ function extraInit() {
   if (S.hp == null) S.hp = HP_MAX;
   S.wb = S.wb || []; S.food = S.food || {}; S.combo = S.combo || 0;
 }
+// 小遊戲裡每答錯一次就扣一顆愛心；之後的 record(…, false) 不再重複扣
+let missed = false;
+function miss() { S.combo = 0; hpLose(); missed = true; }
+const missHp = miss;
+function hpFloat() {
+  const d = document.createElement('div'); d.className = 'hpfloat';
+  d.innerHTML = S.hp > 0 ? `<b>❤️ −1</b><span>還剩 ${S.hp} 顆</span>` : '<b>❤️ −1</b><span>愛心用完了</span>';
+  document.body.appendChild(d); setTimeout(() => d.remove(), 1300);
+}
 function hpLose() {
   if (S.hp <= 0) return;
   S.hp--;
-  const el = $('#hud-hp'); if (el) { el.classList.remove('hurt'); void el.offsetWidth; el.classList.add('hurt'); }
+  const el = $('#hud-hp'); if (el) { el.innerHTML = hpHTML(); el.classList.remove('hurt'); void el.offsetWidth; el.classList.add('hurt'); }
+  hpFloat();
   if (!S.hp) setTimeout(() => toast('體力用完了！做完這個任務後，先在這一站找食物補充。'), 1200);
 }
 function hpHTML() { return Array.from({ length: HP_MAX }, (_, i) => `<i class="${i < S.hp ? 'on' : ''}"></i>`).join(''); }
@@ -167,13 +181,13 @@ function sideSpots(st, n, seed0, avoid = []) {
   for (const c of cand) { if (list.length >= n) break; if (list.every(f => Math.abs(f.x - c.x) + Math.abs(f.y - c.y) >= 5)) list.push({ x: c.x, y: c.y }); }
   return list;
 }
-// 每一站藏 2 個食物，位置用站名當種子，每次都一樣
+// 每一站藏 1 個食物，位置用站名當種子，每次都一樣
 const FOODS = { s1: ['🍼', '奶', '喝了'], s2: ['🍌', '香蕉'], s3: ['🍙', '飯糰'], s7: ['🍎', '蘋果'], s4: ['🍌', '香蕉'], sL: ['🍙', '飯糰'], s5: ['🍞', '麵包'], s6: ['🍱', '便當'], s8: ['🌽', '烤玉米'], s9: ['🥪', '三明治'], s10: ['🍠', '地瓜'] };
 let foodCache = { id: '', list: [] };
 function foodSpots() {
   const st = stage();
   if (foodCache.id === st.id) return foodCache.list;
-  const list = st.noWalk ? [] : sideSpots(st, 2, [...st.id].reduce((a, c) => a * 31 + c.charCodeAt(0), 7)).map((f, i) => ({ ...f, k: st.id + ':' + i }));
+  const list = st.noWalk ? [] : sideSpots(st, 1, [...st.id].reduce((a, c) => a * 31 + c.charCodeAt(0), 7)).map((f, i) => ({ ...f, k: st.id + ':' + i }));
   foodCache = { id: st.id, list };
   return list;
 }
@@ -209,7 +223,7 @@ const CHANCE = [
   { good: 1, ic: '😴', t: '睡得飽飽的', d: '熟睡時生長激素分泌比較多，起床精神很好。', fx: '走路變快（這一站）', act: () => { S.buff = { st: S.stage, sp: 1.3, t: '精神很好：睡飽了，走路變快' }; } },
   { good: 1, ic: '💧', t: '口渴時喝了一杯水', d: '身體的水分回到剛好的範圍，舒服多了。', fx: '體力 +1', act: () => { S.hp = Math.min(HP_MAX, S.hp + 1); } },
   { good: 1, ic: '👓', t: '撿到一副眼鏡！', d: '這是機會命運才拿得到的配件，可以在「能力」→「衣櫃」戴上。', fx: '獲得隱藏配件', acc: 1 },
-  { good: 0, ic: '🥱', t: '昨晚太晚睡', d: '睡不夠，注意力下降、反應變慢。', fx: '走路變慢（這一站）', act: () => { S.buff = { st: S.stage, sp: .7, t: '沒睡飽：反應變慢，走路變慢' }; } },
+  { good: 0, ic: '🥱', t: '昨晚太晚睡', d: '睡不夠，注意力下降、反應變慢。', fx: '走路變慢（這一站）', act: () => { S.buff = { st: S.stage, sp: .45, t: '沒睡飽：反應變慢，走路變慢' }; } },
   { good: 0, ic: '🥤', t: '一口氣喝完一大杯含糖飲料', d: '血糖一下子衝高，胰島素把它降下來後，反而覺得累。', fx: '體力 −1', act: () => { if (S.hp > 1) S.hp--; } },
 ];
 let chanceCache = { id: '', list: [] };
@@ -268,7 +282,7 @@ function wbItem(e) {
   if (e.r >= 0) { const r = s.rounds && s.rounds[e.r]; return r ? { kind: 'battle', foe: s.foe, ...r } : null; }
   return s[S.g] ? { kind: 'quiz', ...s, ...s[S.g] } : { kind: 'quiz', ...s };
 }
-const wbAns = it => it.kind === 'quiz' ? fill(it.opts[it.a]) : it.a.map(skillName).join(it.seq ? ' → ' : '、');
+const wbAns = it => it.kind === 'quiz' ? optAns(it) : it.a.map(skillName).join(it.seq ? ' → ' : '、');
 function wbEntryHTML(e, n) {
   const it = wbItem(e); if (!it) return '';
   return `<article class="wbe ${e.ok ? 'ok' : ''}"><p class="kicker">${n}・${esc(D.TAGS[it.tag] || '')}${it.kind === 'battle' ? `・挑戰「${esc(it.foe)}」` : ''}<span class="wbs">${e.ok ? '已訂正 ✓' : '待複習'}</span></p>
@@ -300,12 +314,10 @@ async function reviewRun(todo) {
     const head = `<p class="kicker">複習模式 ${k + 1}／${todo.length}・${esc(D.TAGS[it.tag] || '')}</p><h2 class="q">${esc(fill(it.q))}</h2>`;
     let ok;
     if (it.kind === 'quiz') {
-      const order = it.opts.map((_, i) => i); if (!(it.chart || it.table)) order.sort(() => Math.random() - .5);
+      const order = it.opts.map((_, i) => i); if (!(it.chart || it.table || it.keep)) order.sort(() => Math.random() - .5);
       openOv(`${head}${it.chart ? `<div class="chart">${chartSVG(D.CHARTS[it.chart])}</div>` : ''}${it.table ? tableHTML(D.RULER_TABLE) : ''}
         <div class="opts">${order.map((i, j) => `<button class="opt" data-i="${i}"><b>${'ABCD'[j]}</b><span>${esc(fill(it.opts[i]))}</span></button>`).join('')}</div><div class="fb" hidden></div>`, 'mini');
-      const pick = await new Promise(r => card.querySelectorAll('.opt').forEach(b => b.addEventListener('click', () => r(+b.dataset.i), { once: true })));
-      ok = pick === it.a;
-      card.querySelectorAll('.opt').forEach(b => { b.disabled = true; const i = +b.dataset.i; if (i === it.a) b.classList.add('right'); else if (i === pick) b.classList.add('wrong'); });
+      ok = await pickOpt(it.a);
     } else {
       const need = it.a.length, sel = [];
       const grp = sys => S.skills.filter(id => D.SKILLS[id].sys === sys).map(id => `<button class="skill ${sys}" data-id="${id}"><span>${esc(skillName(id))}</span><small>${esc(glandName(id))}</small></button>`).join('');
@@ -351,10 +363,11 @@ const THEMES = {
   lab:    { fl: '#e4e8e6', fl2: '#d8dedb', wall: '#5f8a8a', wt: '#7aa8a8', board: '#2f5d47', wood: '#8aa0a8' },
   school: { fl: '#e8d6a8', fl2: '#dfcb98', wall: '#7c9a6b', wt: '#9ab886', board: '#2f5d47', wood: '#b07a45' },
   field:  { gr: '#7cc46a', gr2: '#71b85f', tree: '#3f8a4a', tree2: '#2f6f3a', track: '#d9694a', track2: '#cc5e40', fl: '#d8cfb8', fl2: '#cfc5ab', wood: '#a4693d' },
-  pool:   { fl: '#dfeef2', fl2: '#d2e6eb', wall: '#4f8fa8', wt: '#6fb0c8', water: '#3fa6d6', wood: '#7aa0b0' },
+  pool:   { lanes: 1, fl: '#dfeef2', fl2: '#d2e6eb', wall: '#4f8fa8', wt: '#6fb0c8', water: '#3fa6d6', wood: '#7aa0b0' },
   exam:   { fl: '#e5dccb', fl2: '#dcd2bf', wall: '#6d6a8a', wt: '#8a87a8', board: '#2f4d5d', wood: '#9a7a55' },
   market: { fl: '#5c5470', fl2: '#544c67', wall: '#3a3350', wt: '#4b4366', wood: '#d9874a', lamp: '#ffd27a' },
   drive:  { gr: '#8fcf6f', gr2: '#84c564', tree: '#3f8a4a', tree2: '#2f6f3a', fl: '#77808c', fl2: '#6d7682', track: '#f0f0f0', track2: '#e4e4e4', wood: '#a4693d' },
+  clinic: { fl: '#eef2ef', fl2: '#e3e9e5', wall: '#6f98a8', wt: '#8fb6c4', rug: '#b9d9cf', rug2: '#a8cfc3', wood: '#9a8a7a' },
   hall:   { fl: '#efe6d6', fl2: '#e6dcc9', wall: '#7a5a8a', wt: '#9a7aa8', rug: '#c25b5b', rug2: '#b44f4f', wood: '#8a6a4a' },
 };
 
@@ -395,13 +408,69 @@ function drawTile(ch, x, y, th, open) {
     case 'F': grass(); for (const [a, b] of [[3, 4], [10, 6], [6, 11]]) { R(X + a * p, Y + b * p, 3 * p, 3 * p, th.flower); R(X + (a + 1) * p, Y + (b + 1) * p, p, p, '#fff3a0'); } break;
     case 'R': R(X, Y, ts, ts, odd ? th.rug : th.rug2); R(X + p, Y + p, ts - 2 * p, p, 'rgba(255,255,255,.18)'); break;
     case '=': R(X, Y, ts, ts, odd ? th.track : th.track2); R(X, Y + 7 * p, ts, p, 'rgba(255,255,255,.55)'); break;
-    case '#': R(X, Y, ts, ts, th.wall); R(X, Y, ts, 5 * p, th.wt); R(X, Y + ts - p, ts, p, 'rgba(0,0,0,.25)'); break;
+    case '#': R(X, Y, ts, ts, th.wall); R(X, Y, ts, 5 * p, th.wt); R(X, Y + ts - p, ts, p, 'rgba(0,0,0,.25)'); if (th.lamp && y === 0) { R(X, Y + 11 * p, ts, p, '#2a2238'); for (let i = 0; i < 2; i++) R(X + (3 + i * 8) * p, Y + 12 * p, 2 * p, 2 * p, ['#ffd27a', '#ff8fa3', '#8fd3ff'][(x * 2 + i) % 3]); if ((x * 5) % 3 === 0) { R(X + 4 * p, Y + 2 * p, p, p, '#fff8d0'); } } break;
     case 'T': grass(); R(X + 6 * p, Y + 11 * p, 4 * p, 5 * p, '#7a4a2a'); R(X + 2 * p, Y + p, 12 * p, 11 * p, th.tree); R(X + 4 * p, Y + 2 * p, 5 * p, 4 * p, th.tree2 === th.tree ? th.tree : '#5aa35e'); R(X + 2 * p, Y + 10 * p, 12 * p, 2 * p, th.tree2); break;
-    case '~': R(X, Y, ts, ts, th.water); R(X + ((tick >> 4) + x) % 3 * 4 * p, Y + 5 * p, 4 * p, p, 'rgba(255,255,255,.5)'); R(X + ((tick >> 4) + y) % 3 * 3 * p + 2 * p, Y + 11 * p, 3 * p, p, 'rgba(255,255,255,.35)'); break;
+    case '~': case 'Z': R(X, Y, ts, ts, th.water); if (th.lanes && y % 2 === 0) for (let i = 0; i < 4; i++) R(X + i * 4 * p + p, Y + 15 * p, 2 * p, p, i % 2 ? '#ffffff' : '#d64545'); R(X + ((tick >> 4) + x) % 3 * 4 * p, Y + 5 * p, 4 * p, p, 'rgba(255,255,255,.5)'); R(X + ((tick >> 4) + y) % 3 * 3 * p + 2 * p, Y + 11 * p, 3 * p, p, 'rgba(255,255,255,.35)');
+      if (ch === 'Z') { // 池塘裡的石頭
+        const rk = (a, b, w, h) => { R(X + a * p, Y + (b + h) * p, w * p, p, 'rgba(0,40,80,.35)'); R(X + a * p, Y + b * p, w * p, h * p, '#8c8c96'); R(X + (a + 1) * p, Y + b * p, (w - 2) * p, p, '#b9b9c2'); R(X + a * p, Y + (b + h - 1) * p, w * p, p, '#6a6a74'); };
+        if ((x + y) % 2) { rk(2, 3, 7, 5); rk(9, 9, 5, 4); } else { rk(4, 7, 8, 6); rk(1, 2, 4, 3); }
+      } break;
     case 'B': floor(); R(X + p, Y + p, 14 * p, 14 * p, '#ffffff'); R(X + p, Y + p, 14 * p, 4 * p, '#f2a6b5'); R(X + p, Y + 15 * p, 14 * p, p, 'rgba(0,0,0,.2)'); break;
     case 'S': floor(); R(X + p, Y, 14 * p, 15 * p, th.wood); R(X + 2 * p, Y + 3 * p, 12 * p, p, 'rgba(0,0,0,.25)'); R(X + 2 * p, Y + 8 * p, 12 * p, p, 'rgba(0,0,0,.25)'); R(X + 3 * p, Y + p, 2 * p, 2 * p, '#e6c35a'); R(X + 8 * p, Y + 5 * p, 3 * p, 3 * p, '#6fa8dc'); break;
     case 'D': floor(); R(X + 2 * p, Y + 3 * p, 12 * p, 8 * p, th.wood); R(X + 2 * p, Y + 3 * p, 12 * p, 2 * p, 'rgba(255,255,255,.25)'); R(X + 3 * p, Y + 11 * p, p, 4 * p, th.wood); R(X + 12 * p, Y + 11 * p, p, 4 * p, th.wood); break;
+    case 'Q': grass(); // 公園長椅：木條椅面＋椅背＋鐵椅腳
+      R(X + p, Y + 3 * p, 14 * p, 2 * p, '#a0603a'); R(X + p, Y + 6 * p, 14 * p, 2 * p, '#a0603a'); R(X + p, Y + 3 * p, 14 * p, p, 'rgba(255,255,255,.25)');
+      R(X + p, Y + 9 * p, 14 * p, 3 * p, '#b8743f'); R(X + p, Y + 9 * p, 14 * p, p, 'rgba(255,255,255,.3)'); R(X + p, Y + 12 * p, 14 * p, p, 'rgba(0,0,0,.25)');
+      R(X + 2 * p, Y + 3 * p, p, 11 * p, '#3a3a44'); R(X + 13 * p, Y + 3 * p, p, 11 * p, '#3a3a44'); break;
     case 'K': floor(); R(X, Y + 2 * p, ts, 12 * p, th.wood); R(X, Y + 2 * p, ts, 2 * p, 'rgba(255,255,255,.3)'); R(X, Y + 13 * p, ts, p, 'rgba(0,0,0,.25)'); if (th.lamp) R(X + 4 * p, Y, 8 * p, 2 * p, th.lamp); break;
+    case 'C': case 'P': case '+': { // 牆上的裝飾：時鐘、海報或畫框、紅十字
+      R(X, Y, ts, ts, th.wall); R(X, Y, ts, 5 * p, th.wt); R(X, Y + ts - p, ts, p, 'rgba(0,0,0,.25)');
+      if (ch === 'C') { R(X + 4 * p, Y + 4 * p, 8 * p, 8 * p, '#2a2238'); R(X + 5 * p, Y + 5 * p, 6 * p, 6 * p, '#fff8ec'); R(X + 7.5 * p, Y + 6 * p, p, 2.5 * p, '#2a2238'); R(X + 7.5 * p, Y + 8 * p, 2.5 * p, p, '#d64545'); }
+      else if (ch === '+') { R(X + 3 * p, Y + 3 * p, 10 * p, 10 * p, '#ffffff'); R(X + 7 * p, Y + 4 * p, 2 * p, 8 * p, '#d64545'); R(X + 4 * p, Y + 7 * p, 8 * p, 2 * p, '#d64545'); }
+      else { const c = th.poster || ['#f2c94c', '#8fcf6f', '#f2a6b5', '#8fd3ff'][x % 4]; R(X + 3 * p, Y + 3 * p, 10 * p, 9 * p, '#6a4a2a'); R(X + 4 * p, Y + 4 * p, 8 * p, 7 * p, c); R(X + 5 * p, Y + 8 * p, 3 * p, 2 * p, 'rgba(255,255,255,.6)'); R(X + 8 * p, Y + 6 * p, 3 * p, 4 * p, 'rgba(0,0,0,.18)'); }
+      break; }
+    case 'L': // 實驗桌：水槽、燒杯、顯微鏡
+      floor(); R(X, Y + 3 * p, ts, 11 * p, '#5f7a80'); R(X, Y + 3 * p, ts, 2 * p, '#9fb8bd'); R(X, Y + 13 * p, ts, p, 'rgba(0,0,0,.3)');
+      if (x % 2) { R(X + 3 * p, Y + 6 * p, 6 * p, 4 * p, '#cfe3ea'); R(X + 5 * p, Y + 3 * p, p, 3 * p, '#c0c8cc'); R(X + 11 * p, Y + 4 * p, 3 * p, 5 * p, 'rgba(140,210,255,.8)'); R(X + 11 * p, Y + 6 * p, 3 * p, 3 * p, '#5fb3d9'); }
+      else { R(X + 6 * p, Y + 2 * p, 3 * p, 6 * p, '#2a2238'); R(X + 4 * p, Y + 8 * p, 7 * p, 2 * p, '#2a2238'); R(X + 9 * p, Y + 5 * p, 2 * p, 2 * p, '#c0c8cc'); }
+      break;
+    case 'N': // 考場單人桌：考卷和准考證號碼
+      floor(); R(X + 3 * p, Y + 3 * p, 10 * p, 8 * p, th.wood); R(X + 3 * p, Y + 3 * p, 10 * p, p, 'rgba(255,255,255,.25)'); R(X + 4 * p, Y + 11 * p, p, 4 * p, th.wood); R(X + 11 * p, Y + 11 * p, p, 4 * p, th.wood);
+      R(X + 5 * p, Y + 4 * p, 5 * p, 5 * p, '#ffffff'); R(X + 6 * p, Y + 5 * p, 3 * p, p, '#9a9aaa'); R(X + 6 * p, Y + 7 * p, 3 * p, p, '#9a9aaa'); R(X + 10 * p, Y + 4 * p, 2 * p, 2 * p, '#f2c94c');
+      break;
+    case 'E': { // 司令台旁的看台：一排排座位和觀眾
+      R(X, Y, ts, ts, th.fl); for (let i = 0; i < 3; i++) { R(X, Y + (2 + i * 5) * p, ts, 4 * p, ['#3b7ddd', '#e0912f', '#2fae7f'][(i + x) % 3]); R(X, Y + (5 + i * 5) * p, ts, p, 'rgba(0,0,0,.25)'); }
+      for (let i = 0; i < 3; i++) if ((x + i) % 2) { R(X + (3 + i * 4) * p, Y + p, 2 * p, 2 * p, '#f2c9a0'); R(X + (3 + i * 4) * p, Y, 2 * p, p, '#2b2b2b'); }
+      break; }
+    case 'O': // 三角錐
+      th.gr ? grass() : floor(); R(X + 4 * p, Y + 13 * p, 8 * p, 2 * p, '#2a2238'); R(X + 6 * p, Y + 4 * p, 4 * p, 9 * p, '#ff7a2f'); R(X + 5 * p, Y + 9 * p, 6 * p, 4 * p, '#ff7a2f'); R(X + 6 * p, Y + 7 * p, 4 * p, 2 * p, '#ffffff'); R(X + 7 * p, Y + 3 * p, 2 * p, p, '#ff7a2f');
+      break;
+    case 'G': // 紅綠燈
+      th.gr ? grass() : floor(); R(X + 7 * p, Y + 8 * p, 2 * p, 8 * p, '#4a4a55'); R(X + 4 * p, Y, 8 * p, 9 * p, '#2a2238');
+      R(X + 5 * p, Y + p, 2 * p, 2 * p, (tick >> 6) % 3 === 0 ? '#ff4a4a' : '#5a2a2a'); R(X + 7 * p, Y + 4 * p, 2 * p, 2 * p, (tick >> 6) % 3 === 1 ? '#ffd24a' : '#5a4a2a'); R(X + 9 * p, Y + p, 2 * p, 2 * p, (tick >> 6) % 3 === 2 ? '#4aff8a' : '#2a5a3a');
+      break;
+    case 'H': // 展示櫃：玻璃罩裡的收藏品
+      floor(); R(X + p, Y + 9 * p, 14 * p, 6 * p, th.wood); R(X + 2 * p, Y + p, 12 * p, 8 * p, 'rgba(190,225,245,.75)'); R(X + 2 * p, Y + p, 12 * p, p, '#ffffff'); R(X + 2 * p, Y + p, p, 8 * p, 'rgba(255,255,255,.7)');
+      R(X + 6 * p, Y + 4 * p, 4 * p, 5 * p, ['#f2c94c', '#d64545', '#3b7ddd', '#8fcf6f', '#b07ad6'][x % 5]); R(X + 7 * p, Y + 3 * p, 2 * p, p, '#ffffff');
+      break;
+    case 'V': // 沙發
+      floor(); R(X, Y + 4 * p, ts, 10 * p, '#c0574f'); R(X, Y + 3 * p, ts, 4 * p, '#d9736b'); R(X + p, Y + 8 * p, 14 * p, p, 'rgba(0,0,0,.2)'); R(X + 7.5 * p, Y + 7 * p, p, 6 * p, 'rgba(0,0,0,.15)');
+      break;
+    case 'Y': // 盆栽
+      floor(); R(X + 5 * p, Y + 10 * p, 6 * p, 5 * p, '#b0603a'); R(X + 3 * p, Y + 2 * p, 10 * p, 8 * p, '#4f9a55'); R(X + 5 * p, Y + 3 * p, 4 * p, 3 * p, '#6fbf6a');
+      break;
+    case 'J': // 溜滑梯
+      th.gr ? grass() : floor(); R(X + 2 * p, Y + 2 * p, 2 * p, 13 * p, '#3b7ddd'); R(X + 6 * p, Y + 2 * p, 2 * p, 13 * p, '#3b7ddd'); for (let i = 0; i < 4; i++) R(X + 2 * p, Y + (4 + i * 3) * p, 6 * p, p, '#8fd3ff');
+      R(X + 2 * p, Y + p, 6 * p, 2 * p, '#d64545'); for (let i = 0; i < 6; i++) R(X + (8 + i) * p, Y + (3 + i * 2) * p, 2 * p, 3 * p, '#f2c94c');
+      break;
+    case 'M': { // 夜市攤位：條紋遮雨棚＋攤車
+      floor(); const cs = [['#d64545', '#fff3e0'], ['#e0912f', '#fff3e0'], ['#2fae7f', '#fff3e0'], ['#3b7ddd', '#fff3e0']][Math.floor(x / 4) % 4];
+      R(X + p, Y + 5 * p, p, 6 * p, '#4a3a2a'); R(X + 14 * p, Y + 5 * p, p, 6 * p, '#4a3a2a');
+      for (let i = 0; i < 4; i++) { R(X + i * 4 * p, Y, 4 * p, 5 * p, i % 2 ? cs[1] : cs[0]); R(X + i * 4 * p + p, Y + 5 * p, 2 * p, p, i % 2 ? cs[1] : cs[0]); }
+      R(X + 6 * p, Y + 6 * p, 4 * p, 3 * p, '#ffd27a'); R(X + 7 * p, Y + 9 * p, 2 * p, p, '#c98a2a');
+      R(X, Y + 10 * p, ts, 5 * p, th.wood); R(X, Y + 10 * p, ts, p, 'rgba(255,255,255,.35)'); R(X, Y + 15 * p, ts, p, 'rgba(0,0,0,.3)');
+      R(X + 2 * p, Y + 8 * p, 3 * p, 2 * p, ['#f2c94c', '#c94f4f', '#8fcf6f', '#f2a6b5'][(x + y) % 4]); R(X + 11 * p, Y + 8 * p, 3 * p, 2 * p, ['#c94f4f', '#f2c94c', '#f2a6b5', '#8fcf6f'][(x + y) % 4]);
+      break; }
     case 'W': R(X, Y, ts, ts, th.wall); R(X, Y + 2 * p, ts, 11 * p, th.board); R(X, Y + 13 * p, ts, p, '#c9b28a'); break;
     case 'X': R(X, Y, ts, ts, open ? '#ffe28a' : '#8a7a6a'); R(X + p, Y, 14 * p, ts, open ? '#fff1b8' : '#6a5a4a');
       if (open) { const a = 2 + (tick >> 3) % 3; R(X + 7 * p, Y + (3 + a) * p, 2 * p, 6 * p, '#e07a2e'); R(X + 5 * p, Y + (7 + a) * p, 6 * p, 2 * p, '#e07a2e'); }
@@ -426,6 +495,12 @@ const KID_SHIRTS = ['#f0b43a', '#6cc3b5', '#b58ad6', '#ef8a5a'];
 const NPC_G = { mom: 'f', grandma: 'f', nurse: 'f', dad: 'm', grandpa: 'm', doctor: 'm', teacher: 'm', coach: 'm', vendor: 'm' };
 function drawPerson(cx, by, look, age, gen, dir, walk, md = '') {
   SPRITES.draw(ctx, cx, by, ts / 16, look, age, gen, dir, walk ? Math.floor(tick / 8) % 2 : 0, true, md);
+}
+// 生病躺在床上的同學：蓋棉被、戴口罩
+function drawSick(x, y) {
+  const X = x * ts, Y = y * ts, p = ts / 16;
+  R(X + p, Y + 9 * p, 14 * p, 7 * p, '#f4f7fb'); R(X + p, Y + 9 * p, 14 * p, 2 * p, '#9cc3e6'); R(X + p, Y + 15 * p, 14 * p, p, '#c9d6e3');
+  R(X + 5 * p, Y + 0.5 * p, 6 * p, 2.5 * p, '#bcdcf2'); R(X + 5 * p, Y + 3 * p, 6 * p, 0.5 * p, '#8fb9d8'); R(X + 4 * p, Y - 0.5 * p, p, 0.5 * p, '#8fb9d8'); R(X + 11 * p, Y - 0.5 * p, p, 0.5 * p, '#8fb9d8');
 }
 function drawCrib(x, y, front) {
   const X = x * ts, Y = y * ts, p = ts / 16, wood = '#e8c48a', dk = '#a4693d';
@@ -460,7 +535,7 @@ function npcAt(x, y) { return stage().npcs.find(n => n.x === x && n.y === y && n
 
 /* 不會動的地板、牆、家具先畫在背景圖上，每格只畫一次；水和出口才每格重畫 */
 let bgCv = null, bgKey = '', frozenKey = '';
-const LIVE = new Set(['~', 'X']);
+const LIVE = new Set(['~', 'X', 'G', 'Z']);
 function drawBg(st, th, open) {
   const dpr = window.devicePixelRatio || 1, key = [S.stage, ts, open, dpr, cv.width].join();
   if (bgKey !== key) {
@@ -488,7 +563,7 @@ function draw() {
   const ents = st.npcs.filter(npcVisible).map(n => ({ y: n.y, f: () => {
     if (n.kind === 'obj') drawObj(n, n.x, n.y);
     else if (n.kind === 'boss') drawBoss(n.x, n.y);
-    else { const lk = { ...LOOKS[n.kind] }; const kid = n.kind === 'kid'; if (kid) { lk.shirt = KID_SHIRTS[(n.x + n.y) % 4]; lk.style = (n.x + n.y) % 2 ? 1 : 0; } drawPerson(n.x * ts + ts / 2, n.y * ts + ts, lk, kid ? st.age : 35, kid ? ((n.x + n.y) % 2 ? 'f' : 'm') : NPC_G[n.kind], 'down', false); }
+    else { const lk = { ...LOOKS[n.kind] }; const kid = n.kind === 'kid'; if (kid) { lk.shirt = KID_SHIRTS[(n.x + n.y) % 4]; lk.style = (n.x + n.y) % 2 ? 1 : 0; } drawPerson(n.x * ts + ts / 2, n.y * ts + ts, lk, kid ? st.age : 35, kid ? ((n.x + n.y) % 2 ? 'f' : 'm') : NPC_G[n.kind], 'down', false); if (n.sick) drawSick(n.x, n.y); }
     if (npcPending(n)) {
       const tall = n.kind !== 'obj' && n.kind !== 'boss' && !(n.kind === 'kid' && stage().age < 12);
       const bx = n.x * ts + ts / 2, by = n.y * ts - ts * (tall ? .66 : n.kind === 'obj' ? .1 : .32) + Math.sin(tick / 8) * 2;
@@ -554,7 +629,8 @@ function statuses() {
   const st = [], bs = S.bs || 90, k = S.stats;
   if (S.buff && S.buff.st === S.stage) st.push({ id: S.buff.sp > 1 ? 'fit' : 'tired', t: S.buff.t, sp: S.buff.sp });
   if (bsOn() && bs < BS_LO) st.push({ id: 'low', t: '頭暈、冒冷汗：血糖偏低', sp: .7 });
-  else if (bsOn() && bs > BS_HI) st.push({ id: 'high', t: '昏昏欲睡：剛吃完大餐，血糖偏高', sp: .85 });
+  else if (bsOn() && bs > BS_HI) st.push({ id: 'high', t: '昏昏欲睡：血糖太高，走路變慢', sp: .6 });
+  if (S.hp != null && S.hp <= 1) st.push({ id: 'tired', t: S.hp ? '沒力氣：體力快用完了，走路變慢' : '走不動了：體力用完了，先找食物', sp: S.hp ? .6 : .45 });
   if (stage().age >= 9) {
     if (k.calm <= 3) st.push({ id: 'nerv', t: '有點緊張：抗壓力低', sp: 1 });
     if (k.fit >= 8) st.push({ id: 'fit', t: '精神很好：體能佳，走路比較快', sp: 1.3 });
@@ -563,7 +639,9 @@ function statuses() {
   }
   return st;
 }
-function walkMul() { return statuses().reduce((m, x) => m * x.sp, 1); }
+// 有變慢的狀態時，變快的效果不算（血糖太高就是會想睡、走不快）
+function walkMul() { const st = statuses(), slow = st.filter(x => x.sp < 1); return (slow.length ? slow : st).reduce((m, x) => m * x.sp, 1); }
+let lastStepT = 0;
 function drawStatus(cx, top) {
   const st = statuses(); if (!st.length) return;
   const p = ts / 11;
@@ -609,8 +687,10 @@ function faceTo(x, y) {
   player.dir = Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? 'right' : 'left') : (dy > 0 ? 'down' : 'up');
 }
 function moveStep() {
-  if (!player.path.length) return;
-  const [tx, ty] = player.path[0], sp = 0.14 * walkMul();
+  if (!player.path.length) { lastStepT = 0; return; }
+  // 依實際經過的時間移動：120Hz 螢幕不會走得比較快
+  const now = performance.now(), dt = lastStepT ? Math.min(50, now - lastStepT) : 16.7; lastStepT = now;
+  const [tx, ty] = player.path[0], sp = 0.14 * walkMul() * dt / 16.7;
   const dx = tx - player.fx, dy = ty - player.fy;
   if (Math.abs(dx) + Math.abs(dy) <= sp) {
     player.fx = player.x = tx; player.fy = player.y = ty; player.path.shift();
@@ -672,7 +752,7 @@ function hud() {
   $('#hud-lv').textContent = 'Lv ' + level();
   $('#hud-rank').textContent = rankOf(level()).t;
   extraInit(); $('#hud-hp').innerHTML = hpHTML(); $('#hud-hp').title = `體力 ${S.hp}／${HP_MAX}`;
-  $('#hud-xp').style.width = (S.xp % 60) / 60 * 100 + '%';
+  { const li = lvInfo(); $('#hud-xp').style.width = li.rest / li.need * 100 + '%'; }
   $('#hud-stage').textContent = `第${S.stage + 1}站　${st.title}・${st.age}歲`;
   $('#hud-h').textContent = heightAt(st.age) + ' cm';
   bsHud();
@@ -695,15 +775,22 @@ function wbrify(root) {
     const w = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, { acceptNode: n => (n.parentElement && !n.parentElement.closest('svg,script,style,textarea,canvas,#dlg-text') && /[一-鿿].*[一-鿿]/.test(n.data)) ? 1 : 2 });
     const list = []; while (w.nextNode()) list.push(w.currentNode);
     for (const n of list) {
-      const parts = segWords(n.data);
-      if (parts.length < 2) continue;
+      // 換行規則：一句話（。！？）講完才換行；逗號隔開的短句（6 字以內）不拆開
+      const pe = n.parentElement, sentBr = !pe.closest('button,.pill,.chip,.skill,td,th,.ochip,.otrack,.hearts,#hud-st,#toast');
+      const parts = [];
+      n.data.split(/(?<=[，、；：。！？])/).forEach(c => { if (c.replace(/[，、；：。！？「」（）\s]/g, '').length <= 6) parts.push(c); else parts.push(...segWords(c)); });
+      const brAfter = t => sentBr && /[。！？]$/.test(t);
+      const nx = n.nextSibling, tailBr = brAfter(n.data) && nx && nx.nodeName !== 'BR' && (nx.textContent || '').trim();
+      if (parts.length < 2 && !tailBr) continue;
       const frag = document.createDocumentFragment();
       let buf = parts[0];
       for (let k = 1; k < parts.length; k++) {
-        if (canBreakBefore(parts[k - 1], parts[k])) { frag.appendChild(document.createTextNode(buf)); frag.appendChild(document.createElement('wbr')); buf = parts[k]; }
+        if (brAfter(parts[k - 1]) && !/^[」』）)]/.test(parts[k])) { frag.appendChild(document.createTextNode(buf)); frag.appendChild(document.createElement('br')); buf = parts[k]; }
+        else if (canBreakBefore(parts[k - 1], parts[k])) { frag.appendChild(document.createTextNode(buf)); frag.appendChild(document.createElement('wbr')); buf = parts[k]; }
         else buf += parts[k];
       }
       frag.appendChild(document.createTextNode(buf));
+      if (tailBr) frag.appendChild(document.createElement('br'));
       n.replaceWith(frag);
     }
   } finally { wbrBusy = false; }
@@ -757,7 +844,7 @@ function chartSVG(c) {
   for (let i = 0; i <= yt; i++) {
     const v = c.ymin + (c.ymax - c.ymin) * i / yt, y = Y(v);
     s += `<line x1="${L}" x2="${VW - Rm}" y1="${y}" y2="${y}" stroke="#2a2238" opacity=".1"/>`;
-    if (!c.noTicks) s += `<text x="${L - 8}" y="${y + 5}" text-anchor="end" class="ct">${Math.round(v)}</text>`;
+    if (!c.noTicks && !c.noY) s += `<text x="${L - 8}" y="${y + 5}" text-anchor="end" class="ct">${Math.round(v)}</text>`;
   }
   if (!c.noTicks) xs.forEach(x => { if (Number.isInteger(x)) s += `<text x="${X(x)}" y="${VH - B + 20}" text-anchor="middle" class="ct">${x}</text>`; });
   s += `<line x1="${L}" x2="${VW - Rm}" y1="${VH - B}" y2="${VH - B}" stroke="#2a2238" stroke-width="2"/><line x1="${L}" x2="${L}" y1="${T}" y2="${VH - B}" stroke="#2a2238" stroke-width="2"/>`;
@@ -769,7 +856,6 @@ function chartSVG(c) {
   if (c.band && c.band.legend && !c.noTicks) { const lx = L + 14 + (c.series.length > 1 ? c.series.length * 78 + 10 : 0); s += `<rect x="${lx}" y="${T + 7}" width="26" height="18" fill="#2a2238" opacity=".15"/><text x="${lx + 32}" y="${T + 22}" class="ct">${esc(c.band.legend)}</text>`; }
   c.series.forEach(se => {
     s += `<polyline fill="none" stroke="${se.c}" stroke-width="4" stroke-linejoin="round" points="${xs.map((x, i) => X(x) + ',' + Y(se.ys[i])).join(' ')}"/>`;
-    if (c.series.length > 1 && c.noTicks) { const i = se.ys.length - 1; s += `<text x="${X(xs[i]) - 4}" y="${Y(se.ys[i]) - 10}" text-anchor="end" class="cl" fill="${se.c}">${esc(se.n)}</text>`; }
   });
   if (c.series.length > 1 && c.noTicks) c.series.forEach((se, k) => { const i = k ? 6 : 1; s += `<text x="${X(xs[i]) + 8}" y="${Y(se.ys[i]) - 8}" class="cl" fill="${se.c}">${esc(se.n)}</text>`; });
   (c.pts || []).forEach(pt => { const x = X(xs[pt.i]), y = Y(c.series[0].ys[pt.i]); s += `<circle cx="${x}" cy="${y}" r="7" fill="#fff" stroke="#2a2238" stroke-width="2.5"/><text x="${x}" y="${y - 14}" text-anchor="middle" class="cl">${pt.l}</text>`; });
@@ -780,20 +866,35 @@ function tableHTML(t) {
 }
 
 /* ---------- 選擇題 ---------- */
+/* 選項作答：a 是數字＝單選；a 是陣列＝多選（點選後按「確定」） */
+async function pickOpt(a) {
+  const btns = [...card.querySelectorAll('.opt')];
+  let pick;
+  if (Array.isArray(a)) {
+    const box = card.querySelector('.opts'); box.insertAdjacentHTML('afterend', '<div class="row"><button class="btn go" id="mok" disabled>確定</button></div>');
+    const ok = $('#mok', card), sel = new Set();
+    btns.forEach(b => b.addEventListener('click', () => { const i = +b.dataset.i; sel.has(i) ? sel.delete(i) : sel.add(i); b.classList.toggle('on', sel.has(i)); ok.disabled = !sel.size; }));
+    await new Promise(r => ok.addEventListener('click', r, { once: true }));
+    ok.parentElement.remove(); pick = [...sel];
+  } else pick = await new Promise(r => btns.forEach(b => b.addEventListener('click', () => r(+b.dataset.i), { once: true })));
+  const want = [].concat(a), got = [].concat(pick);
+  const right = want.length === got.length && want.every(i => got.includes(i));
+  btns.forEach(b => { b.disabled = true; const i = +b.dataset.i; if (want.includes(i)) b.classList.add('right'); else if (got.includes(i)) b.classList.add('wrong'); });
+  return right;
+}
+const optAns = (v) => [].concat(v.a).map(i => fill(v.opts[i])).join('、');
 async function quiz(s) {
   const v = s[S.g] ? { ...s, ...s[S.g] } : s;
-  const keep = v.chart || v.table;
+  const keep = v.chart || v.table || v.keep;
   const order = v.opts.map((_, i) => i);
   if (!keep) for (let i = order.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [order[i], order[j]] = [order[j], order[i]]; }
-  openOv(`<p class="kicker">${esc(D.TAGS[v.tag])}</p><h2 class="q">${esc(fill(v.q))}</h2>
+  openOv(`<p class="kicker">${esc(D.TAGS[v.tag])}</p><h2 class="q">${esc(fill(v.q))}${Array.isArray(v.a) ? '<small class="multi">（可以選不只一個）</small>' : ''}</h2>
     ${v.chart ? `<div class="chart">${chartSVG(D.CHARTS[v.chart])}</div>` : ''}${v.table ? tableHTML(D.RULER_TABLE) : ''}
     <div class="opts">${order.map((i, k) => `<button class="opt" data-i="${i}"><b>${'ABCD'[k]}</b><span>${esc(fill(v.opts[i]))}</span></button>`).join('')}</div>
     <div class="fb" hidden></div>`);
-  const pick = await new Promise(r => card.querySelectorAll('.opt').forEach(b => b.addEventListener('click', () => r(+b.dataset.i), { once: true })));
-  const ok = pick === v.a;
-  card.querySelectorAll('.opt').forEach(b => { b.disabled = true; const i = +b.dataset.i; if (i === v.a) b.classList.add('right'); else if (i === pick) b.classList.add('wrong'); });
+  const ok = await pickOpt(v.a);
   const fb = $('.fb', card); fb.hidden = false; fb.className = 'fb pop ' + (ok ? 'ok' : 'no');
-  fb.innerHTML = `<strong>${ok ? '答對了！+10 XP' : '答錯了，正確答案是：' + esc(fill(v.opts[v.a]))}</strong><p>${esc(fill(v.why))}</p><button class="btn go">繼續</button>`;
+  fb.innerHTML = `<strong>${ok ? '答對了！+10 XP' : '答錯了，正確答案是：' + esc(optAns(v))}</strong><p>${esc(fill(v.why))}</p><button class="btn go">繼續</button>`;
   record(v.tag, ok);
   if (!ok && curRef) addWrong(curRef);
   $('.go', card).focus();
@@ -886,6 +987,7 @@ async function orderCards(s) {
     if (firstOk === null) firstOk = ok;
     locked = true; check.hidden = true;
     card.querySelectorAll('.oslot').forEach((el, k) => el.classList.add(slots[k].i === k ? 'right' : 'wrong'));
+    if (!ok) miss();
     fb.hidden = false; fb.className = 'fb pop ' + (ok ? 'ok' : 'no');
     if (ok || tries >= 2) {
       fb.innerHTML = `<strong>${ok ? (tries === 1 ? '排對了！+10 XP' : '這次排對了！') : '正確的順序是：'}</strong>${ok ? '' : `<p>${esc(s.start)} → ${s.seq.map(esc).join(' → ')}</p>`}<p>${esc(fill(s.why))}</p><button class="btn go2">繼續</button>`;
@@ -971,6 +1073,7 @@ async function battle(s) {
       } else {
         if (first && curRef) addWrong({ ...curRef, r: ri });
         first = false;
+        miss();
         const wrongId = sel.find(id => !r.a.includes(id));
         const m = (wrongId && r.miss[wrongId]) || r.miss.default ||
           (r.seq && r.a.every(id => sel.includes(id)) ? '招式對了，但順序錯了。' : '這招沒有效，再想想看。');
@@ -1040,7 +1143,7 @@ const FLOWS = {
 function cardHTML(id, big) {
   const c = D.CARDS[id];
   const body = FLOWS[id] ? FLOWS[id]() : `<p>${esc(c.text)}</p>`;
-  return `<article class="dex ${c.sys}${big ? ' big' : ''}"><span class="dex-sys">${c.sys === 'neuro' ? '神經系統' : c.sys === 'endo' ? '內分泌系統' : '比較'}</span><h3>${esc(c.n)}</h3>${body}</article>`;
+  return `<article class="dex ${c.sys}${big ? ' big' : ''}"><span class="dex-sys">${c.sys === 'neuro' ? '神經系統' : c.sys === 'endo' ? '內分泌系統' : c.sys === 'immune' ? '免疫與防禦' : '比較'}</span><h3>${esc(c.n)}</h3>${body}</article>`;
 }
 async function getCard(id) {
   if (S.cards.includes(id)) return;
@@ -1108,9 +1211,9 @@ async function miniWater() {
 
 /* ---------- 小遊戲：上路開車（正常／疲勞／酒駕） ---------- */
 const DRIVES = [
-  { id: 'normal', n: '正常駕駛', desc: '精神很好、沒有喝酒。專心開，遇到黃燈就煞車。', seq: ['light', 'ball', 'light'] },
-  { id: 'tired', n: '疲勞駕駛', desc: '昨天熬夜打電動，只睡了三小時……眼皮會一直想闔上。', seq: ['light', 'ball'] },
-  { id: 'drunk', n: '酒駕（模擬）', desc: '喝了酒之後開車。畫面會搖晃、看東西有疊影，手腳的動作也會慢半拍。', seq: ['light', 'ball'] },
+  { id: 'normal', n: '正常駕駛', desc: '精神很好、沒有喝酒。專心開，遇到黃燈就煞車。', seq: ['light', 'ball', 'ped', 'car', 'light', 'dog'] },
+  { id: 'tired', n: '疲勞駕駛', desc: '昨天熬夜打電動，只睡了三小時……眼皮會一直想闔上。', seq: ['light', 'ped', 'car', 'scooter'] },
+  { id: 'drunk', n: '酒駕（模擬）', desc: '喝了酒之後開車。畫面會搖晃、看東西有疊影，手腳的動作也會慢半拍。', seq: ['light', 'dog', 'car', 'scooter'] },
 ];
 async function miniDrive() {
   const res = [];
@@ -1118,10 +1221,23 @@ async function miniDrive() {
     const d = DRIVES[k];
     openOv(`<p class="kicker">上路開車 ${k + 1}／${DRIVES.length}</p><h2 class="q">第 ${k + 1} 趟：${esc(d.n)}</h2>
       <p>${esc(d.desc)}</p>
-      <div class="dhelp"><span>🎡 <b>方向盤</b>：按住左右拖曳，讓車子保持在車道中間</span><span>🟩 <b>油門</b>：按住加速</span><span>🟥 <b>煞車</b>：按住減速、停車</span></div>
+      <div class="dhelp"><span>🎡 <b>方向盤</b>：按住左右拖曳，讓車子保持在車道中間</span><span>🟩 <b>油門</b>：按住加速</span><span>🟥 <b>煞車</b>：按住減速、停車</span></div><p class="dkeys">用電腦玩也可以按鍵盤：<kbd>←</kbd><kbd>→</kbd> 轉方向盤，<kbd>↑</kbd> 油門，<kbd>↓</kbd> 煞車</p>
       <div class="row"><button class="btn go">出發！</button></div>`, 'mini drivewin');
     await waitClick('.go');
-    res.push({ d, rts: await driveRun(d) });
+    const r = await driveRun(d); res.push({ d, rts: r.rts });
+    const avg1 = r.rts.length ? r.rts.reduce((a, b) => a + b, 0) / r.rts.length : 0, best = r.rts.length ? Math.min(...r.rts) : 0;
+    openOv(`<p class="kicker">上路開車 ${k + 1}／${DRIVES.length}</p><h2 class="q">第 ${k + 1} 趟完成：${esc(d.n)}</h2>
+      <div class="dsum">
+        <div><span>平均反應時間</span><b>${avg1.toFixed(2)} 秒</b></div>
+        <div><span>最快的一次</span><b>${best.toFixed(2)} 秒</b></div>
+        <div><span>遇到突發狀況</span><b>${r.evs} 次</b></div>
+        <div class="${r.hit ? 'bad' : ''}"><span>撞到</span><b>${r.hit} 次</b></div>
+        <div class="${r.red ? 'bad' : ''}"><span>闖紅燈</span><b>${r.red} 次</b></div>
+        <div class="${r.off > 3 ? 'bad' : ''}"><span>偏出車道</span><b>${r.off.toFixed(1)} 秒</b></div>
+      </div>
+      <p>${r.hit || r.red ? '有撞到或闖紅燈，代表反應來不及。' : '沒有撞到、也沒有闖紅燈，開得很安全！'}時速 50 公里時，${avg1.toFixed(2)} 秒的反應時間裡，車子會先往前衝 <b>${(avg1 * 50 / 3.6).toFixed(1)}</b> 公尺才開始煞車。</p>
+      <div class="row"><button class="btn go">${k < DRIVES.length - 1 ? '下一趟' : '看三趟比較'}</button></div>`, 'mini');
+    await waitClick('.go');
   }
   const avg = a => a.length ? a.reduce((x, y) => x + y, 0) / a.length : 0;
   const n = res[0].rts, rows = res.map(r => ({ n: r.d.n, rt: avg(r.rts) }));
@@ -1143,7 +1259,8 @@ function driveRun(d) {
         <div class="dmsg" id="dmsg"></div><div class="dspd" id="dspd">0 km/h</div>
         <div class="dlid t" id="lidT"></div><div class="dlid b" id="lidB"></div>
       </div>
-      <div class="dctl"><div class="wheel" id="wheel"><i></i></div><div class="pedals"><button class="pedal brake" id="pbrake">煞車</button><button class="pedal gas" id="pgas">油門</button></div></div>`, 'mini drivewin');
+      <div class="dctl"><div class="wheel" id="wheel"><i></i></div><div class="pedals"><button class="pedal brake" id="pbrake">煞車</button><button class="pedal gas" id="pgas">油門</button></div></div>
+      <p class="dkeys">用電腦玩：<kbd>←</kbd><kbd>→</kbd> 轉方向盤，<kbd>↑</kbd> 油門，<kbd>↓</kbd> 煞車</p>`, 'mini drivewin');
     const cv2 = $('#dcv', card), c2 = cv2.getContext('2d'), W2 = 640, H2 = 330, HZ = 118, F = 330, CH = 1.4, SEG = 4, NSEG = 110;
     const msg = $('#dmsg', card), spd = $('#dspd', card), lidT = $('#lidT', card), lidB = $('#lidB', card), wheel = $('#wheel', card);
     const inp = { gas: 0, brake: 0, steer: 0 }, hist2 = [];
@@ -1156,26 +1273,37 @@ function driveRun(d) {
     wheel.addEventListener('pointermove', e => { if (wx != null) steerFrom(e); });
     const wup = () => { wx = null; inp.steer = 0; };
     wheel.addEventListener('pointerup', wup); wheel.addEventListener('pointercancel', wup);
-    const kd = e => { if (e.key === 'ArrowUp') inp.gas = 1; if (e.key === 'ArrowDown' || e.key === ' ') inp.brake = 1; if (e.key === 'ArrowLeft') inp.steer = -1; if (e.key === 'ArrowRight') inp.steer = 1; };
-    const ku = e => { if (e.key === 'ArrowUp') inp.gas = 0; if (e.key === 'ArrowDown' || e.key === ' ') inp.brake = 0; if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') inp.steer = 0; };
+    const KEYS = { ArrowUp: 'gas', ArrowDown: 'brake', ' ': 'brake' }, pd = { gas: $('#pgas', card), brake: $('#pbrake', card) };
+    const kd = e => { if (!/^Arrow| $/.test(e.key)) return; e.preventDefault(); const k = KEYS[e.key]; if (k) { inp[k] = 1; pd[k].classList.add('on'); } if (e.key === 'ArrowLeft') inp.steer = -1; if (e.key === 'ArrowRight') inp.steer = 1; };
+    const ku = e => { const k = KEYS[e.key]; if (k) { inp[k] = 0; pd[k].classList.remove('on'); } if (e.key === 'ArrowLeft' && inp.steer < 0 || e.key === 'ArrowRight' && inp.steer > 0) inp.steer = 0; };
     window.addEventListener('keydown', kd); window.addEventListener('keyup', ku);
     const drunk = d.id === 'drunk', tired = d.id === 'tired', delay = drunk ? .45 : 0;
     const ph = Math.random() * 100;
-    const curveAt = z => .0016 * Math.sin((z + ph) / 85) + .0009 * Math.sin((z + ph) / 31);
+    const curveAt = z => .0018 * Math.sin((z + ph) / 70) + .0011 * Math.sin((z + ph) / 26) + .0006 * Math.sin((z + ph) / 13);
     // 路線：真正會變燈的號誌、一直是綠燈的號誌、滾出來的球，順序打亂
     const plan = [];
     d.seq.forEach(k => plan.push(k));
     for (let i = 0; i < (d.id === 'normal' ? 3 : 2); i++) plan.splice(Math.floor(Math.random() * (plan.length + 1)), 0, 'green');
     if (plan[0] !== 'green') plan.unshift('green');
     let t = 0, v = 0, dist = 0, x = 0, bg = 0, last = performance.now(), msgT = 0;
-    const rts = [];
-    let ev = null, nextAt = 35, endAt = null, lid = 0, lidPlan = tired ? 6 : 1e9;
-    const trees = Array.from({ length: 60 }, (_, i) => ({ z: i * 14 + Math.random() * 8, side: Math.random() < .5 ? -1 : 1, kind: Math.random() < .25 ? 'house' : 'tree', c: ['#e9c46a', '#f4a261', '#90be6d', '#a3c4f3'][i % 4] }));
+    const rts = [], st = { red: 0, hit: 0, off: 0, evs: 0 };
+    const CROSS = { ball: { bx: 4.5, vx: -3.2, trig: 18 }, ped: { bx: 4.8, vx: -1.5, trig: 26 }, dog: { bx: -6.5, vx: 4.2, trig: 16 }, scooter: { bx: 4.2, vx: -2.6, trig: 26, vz: 6 } };
+    let bDown = -1, bPrev = 0, ev = null, nextAt = 35, endAt = null, lid = 0, lidPlan = tired ? 6 : 1e9;
+    // 街景：住宅區 → 市區 → 田園 → 河濱公園，一路變換
+    const ZONES = ['town', 'city', 'field', 'park'];
+    const zoneAt = z => ZONES[Math.floor(Math.max(0, z) / 220) % 4];
+    const KINDS = { town: ['house', 'house', 'tree', 'bush', 'lamp', 'pole', 'house2'], city: ['building', 'building', 'shop', 'shop', 'lamp', 'busstop', 'store'], field: ['paddy', 'tree', 'pine', 'farm', 'fence', 'sign', 'paddy'], park: ['tree', 'pine', 'bench', 'flower', 'lamp', 'bush', 'slide'] };
+    const pick = a => a[Math.floor(Math.random() * a.length)];
+    const roll = o => { o.kind = pick(KINDS[zoneAt(o.z)]); o.c = pick(['#e9c46a', '#f4a261', '#90be6d', '#a3c4f3', '#f2a6b5', '#e8e2d0']); o.c2 = pick(['#b5523b', '#3d5a8a', '#4f8a5a', '#7a4a7a']); o.h = 1 + Math.random(); o.far = Math.random() * 2.5; };
+    const trees = Array.from({ length: 84 }, (_, i) => { const o = { z: i * 9 + Math.random() * 5, side: i % 2 ? 1 : -1 }; roll(o); return o; });
+    const clouds = Array.from({ length: 6 }, (_, i) => ({ x: i * 120 + Math.random() * 60, y: 14 + Math.random() * 46, s: .7 + Math.random() * .8 }));
     const say = (txt, cls) => { msg.textContent = txt; msg.className = 'dmsg on ' + (cls || ''); msgT = 2.2; };
     say('按住「油門」出發！');
     const spawn = () => {
       const kind = plan.shift();
-      if (kind === 'ball') ev = { kind, z: dist + 30 + Math.random() * 8, st: 'wait', bx: 4.5 };
+      if (kind !== 'green') st.evs++;
+      if (CROSS[kind]) ev = { kind, z: dist + 30 + Math.random() * 8, st: 'wait', ...CROSS[kind] };
+      else if (kind === 'car') ev = { kind, z: dist + 34, st: 'go', cv: 9, ts: t };
       else ev = { kind: 'light', change: kind === 'light', z: dist + 55 + Math.random() * 20, st: 'g', trig: 26 + Math.random() * 12 };
     };
     // 投影：先算每一段道路中心的偏移（彎道）
@@ -1188,10 +1316,55 @@ function driveRun(d) {
     const offAt = dd => { if (dd <= 1) return 0; const k = Math.min(NSEG - 1, Math.max(1, Math.floor((dd - segs[1].d) / SEG) + 1)), a = segs[k], b = segs[k + 1]; return a.off + (b.off - a.off) * Math.max(0, Math.min(1, (dd - a.d) / SEG)); };
     const P = (wx2, z) => { const dd = Math.max(1, z - dist), sc = F / dd; return [W2 / 2 + (wx2 + offAt(dd) - x) * sc, HZ + CH * sc, sc, dd]; };
     const quad = (x1, y1, w1, x2, y2, w2, col) => { c2.fillStyle = col; c2.beginPath(); c2.moveTo(x1 - w1, y1); c2.lineTo(x1 + w1, y1); c2.lineTo(x2 + w2, y2); c2.lineTo(x2 - w2, y2); c2.fill(); };
+    const box = (x0, y0, w, h, col) => { c2.fillStyle = col; c2.fillRect(x0, y0, w, h); };
     const drawTree = (o) => {
-      const [tx, ty, sc, dd] = P(o.side > 0 ? 5.5 : -9, o.z); if (dd < 2 || dd > 300) return;
-      if (o.kind === 'house') { const w = sc * 3, h = sc * 3.2; c2.fillStyle = o.c; c2.fillRect(tx - w / 2, ty - h, w, h); c2.fillStyle = 'rgba(0,0,0,.18)'; c2.fillRect(tx + w * .2, ty - h, w * .3, h); c2.fillStyle = '#b5523b'; c2.beginPath(); c2.moveTo(tx - w * .6, ty - h); c2.lineTo(tx, ty - h - sc * 1.6); c2.lineTo(tx + w * .6, ty - h); c2.fill(); c2.fillStyle = '#5d8fb5'; c2.fillRect(tx - w * .3, ty - h * .7, w * .22, h * .25); return; }
-      c2.fillStyle = '#6b4a2b'; c2.fillRect(tx - sc * .15, ty - sc * 2, sc * .3, sc * 2);
+      const near = ['lamp', 'pole', 'sign', 'busstop', 'fence', 'bench', 'flower', 'bush'].includes(o.kind);
+      const wx = o.side > 0 ? (near ? 4.3 : 6 + o.far) : (near ? -7.8 : -9.5 - o.far);
+      const [tx, ty, sc, dd] = P(wx, o.z); if (dd < 2 || dd > 300) return;
+      const k = o.kind;
+      if (k === 'house' || k === 'house2' || k === 'farm') { // 透天厝／農舍
+        const w = sc * (k === 'farm' ? 3.6 : 3), h = sc * (k === 'house2' ? 4.6 : 3.2);
+        box(tx - w / 2, ty - h, w, h, o.c); box(tx + w * .2, ty - h, w * .3, h, 'rgba(0,0,0,.15)');
+        if (k !== 'house2') { c2.fillStyle = o.c2; c2.beginPath(); c2.moveTo(tx - w * .6, ty - h); c2.lineTo(tx, ty - h - sc * 1.6); c2.lineTo(tx + w * .6, ty - h); c2.fill(); }
+        else { box(tx - w * .55, ty - h - sc * .3, w * 1.1, sc * .35, o.c2); box(tx - w * .4, ty - h * .55, w * .8, sc * .2, '#777'); }
+        box(tx - w * .12, ty - sc * 1.3, w * .24, sc * 1.3, '#6b4a2b');
+        for (const fx of [-.32, .32]) { box(tx + w * fx - sc * .35, ty - h * .78, sc * .7, sc * .6, '#cfe8f7'); if (k === 'house2') box(tx + w * fx - sc * .35, ty - h * .42, sc * .7, sc * .6, '#cfe8f7'); }
+        if (k === 'farm') { box(tx + w * .55, ty - sc * .9, sc * 1.4, sc * .9, '#d9b36a'); }
+        return;
+      }
+      if (k === 'building') { // 市區大樓：一格一格的窗戶
+        const w = sc * 3.4, h = sc * (5 + o.h * 4);
+        box(tx - w / 2, ty - h, w, h, ['#8a93a8', '#b7a99a', '#7d9fb0', '#a8a0b8'][Math.floor(o.h * 3.9) % 4]); box(tx + w * .25, ty - h, w * .25, h, 'rgba(0,0,0,.18)');
+        if (sc > 2.2) for (let yy = 0; yy < h - sc; yy += sc * 1.1) for (let xx = -w / 2 + sc * .4; xx < w / 2 - sc * .5; xx += sc * .9) box(tx + xx, ty - h + sc * .5 + yy, sc * .5, sc * .55, (Math.floor(xx + yy) % 3) ? '#d7ecf8' : '#ffe9a8');
+        box(tx - w / 2, ty - sc * 1.2, w, sc * 1.2, '#4a4a55'); box(tx - sc * .5, ty - sc * 1.1, sc, sc * 1.1, '#cfe8f7');
+        return;
+      }
+      if (k === 'shop' || k === 'store') { // 店面：遮雨棚和招牌；便利商店是白底綠橘條
+        const w = sc * 3.2, h = sc * 3.4;
+        box(tx - w / 2, ty - h, w, h, k === 'store' ? '#f4f4f4' : o.c);
+        if (k === 'store') { box(tx - w / 2, ty - h + sc * .3, w, sc * .35, '#2fae7f'); box(tx - w / 2, ty - h + sc * .65, w, sc * .3, '#ff8a3a'); }
+        else { box(tx - w * .45, ty - h + sc * .25, w * .9, sc * .8, o.c2); if (sc > 3) { c2.fillStyle = '#fff'; c2.font = `bold ${Math.max(8, sc * .55)}px sans-serif`; c2.textAlign = 'center'; c2.fillText(['早餐', '書局', '麵店', '藥局', '飲料'][Math.floor(o.h * 4.9) % 5], tx, ty - h + sc * .85); } }
+        for (let i = 0; i < 6; i++) box(tx - w / 2 + i * w / 6, ty - h * .55, w / 6, sc * .5, i % 2 ? '#fff' : (k === 'store' ? '#2fae7f' : '#d64545'));
+        box(tx - w * .4, ty - h * .42, w * .8, h * .42, '#cfe8f7'); box(tx - sc * .3, ty - h * .42, sc * .6, h * .42, '#9cc3dd');
+        return;
+      }
+      if (k === 'paddy') { // 稻田：一排排秧苗，旁邊有稻草人
+        c2.fillStyle = '#86c04a'; c2.beginPath(); c2.ellipse(tx, ty, sc * 2.6, sc * .5, 0, 0, 7); c2.fill();
+        c2.fillStyle = '#5f9a32'; for (let i = -2; i <= 2; i++) box(tx + i * sc * .9, ty - sc * .6, sc * .15, sc * .5, '#5f9a32');
+        if (o.h > 1.6) { box(tx - sc * .08, ty - sc * 2.2, sc * .16, sc * 2.2, '#8a6a3a'); box(tx - sc * .7, ty - sc * 1.7, sc * 1.4, sc * .15, '#8a6a3a'); c2.fillStyle = '#e9c46a'; c2.beginPath(); c2.arc(tx, ty - sc * 2.35, sc * .35, 0, 7); c2.fill(); box(tx - sc * .5, ty - sc * 2.75, sc, sc * .2, '#c0392b'); }
+        return;
+      }
+      if (k === 'lamp') { box(tx - sc * .08, ty - sc * 4.2, sc * .16, sc * 4.2, '#5a5a66'); box(tx - sc * (o.side > 0 ? .9 : -.1), ty - sc * 4.2, sc * .8, sc * .14, '#5a5a66'); box(tx - sc * (o.side > 0 ? 1 : -.6) + sc * .1, ty - sc * 4.1, sc * .4, sc * .25, '#fff3b0'); return; }
+      if (k === 'pole') { box(tx - sc * .1, ty - sc * 5, sc * .2, sc * 5, '#7a6a5a'); box(tx - sc * .8, ty - sc * 4.6, sc * 1.6, sc * .12, '#7a6a5a'); c2.strokeStyle = 'rgba(40,40,40,.5)'; c2.lineWidth = Math.max(1, sc * .04); c2.beginPath(); c2.moveTo(tx - sc * .8, ty - sc * 4.6); c2.quadraticCurveTo(tx - sc * 3, ty - sc * 4, tx - sc * 6, ty - sc * 4.7); c2.stroke(); return; }
+      if (k === 'sign') { box(tx - sc * .06, ty - sc * 2.6, sc * .12, sc * 2.6, '#888'); c2.fillStyle = '#fff'; c2.beginPath(); c2.arc(tx, ty - sc * 2.9, sc * .55, 0, 7); c2.fill(); c2.strokeStyle = '#d64545'; c2.lineWidth = sc * .14; c2.stroke(); if (sc > 4) { c2.fillStyle = '#222'; c2.font = `bold ${sc * .45}px sans-serif`; c2.textAlign = 'center'; c2.fillText('50', tx, ty - sc * 2.75); } return; }
+      if (k === 'busstop') { box(tx - sc * 1.2, ty - sc * 2.4, sc * 2.4, sc * .2, '#3d5a8a'); box(tx - sc * 1.1, ty - sc * 2.2, sc * .12, sc * 2.2, '#3d5a8a'); box(tx + sc, ty - sc * 2.2, sc * .12, sc * 2.2, '#3d5a8a'); box(tx - sc * .9, ty - sc * .8, sc * 1.8, sc * .2, '#a0603a'); box(tx - sc * .4, ty - sc * 2, sc * .8, sc * .9, 'rgba(200,230,250,.7)'); return; }
+      if (k === 'fence') { for (let i = -1; i <= 1; i++) box(tx + i * sc * .9 - sc * .07, ty - sc * 1.1, sc * .14, sc * 1.1, '#e8e2d0'); box(tx - sc * 1.1, ty - sc * .9, sc * 2.2, sc * .14, '#e8e2d0'); box(tx - sc * 1.1, ty - sc * .45, sc * 2.2, sc * .14, '#e8e2d0'); return; }
+      if (k === 'bench') { box(tx - sc * .9, ty - sc * .7, sc * 1.8, sc * .2, '#a0603a'); box(tx - sc * .9, ty - sc * 1.2, sc * 1.8, sc * .18, '#a0603a'); box(tx - sc * .8, ty - sc * .5, sc * .12, sc * .5, '#555'); box(tx + sc * .7, ty - sc * .5, sc * .12, sc * .5, '#555'); return; }
+      if (k === 'flower') { c2.fillStyle = '#4f8a3a'; c2.beginPath(); c2.ellipse(tx, ty - sc * .2, sc * 1.2, sc * .35, 0, 0, 7); c2.fill(); for (let i = 0; i < 5; i++) { c2.fillStyle = ['#ff8fa3', '#ffd84a', '#ffffff', '#c38fff', '#ff8fa3'][i]; c2.beginPath(); c2.arc(tx + (i - 2) * sc * .45, ty - sc * .45 - (i % 2) * sc * .15, sc * .18, 0, 7); c2.fill(); } return; }
+      if (k === 'bush') { c2.fillStyle = '#3f8a4a'; c2.beginPath(); c2.arc(tx - sc * .4, ty - sc * .5, sc * .6, 0, 7); c2.arc(tx + sc * .4, ty - sc * .55, sc * .65, 0, 7); c2.fill(); c2.fillStyle = '#5aa35e'; c2.beginPath(); c2.arc(tx, ty - sc * .8, sc * .5, 0, 7); c2.fill(); return; }
+      if (k === 'slide') { box(tx - sc, ty - sc * 2.4, sc * .15, sc * 2.4, '#3b7ddd'); box(tx - sc * .5, ty - sc * 2.4, sc * .15, sc * 2.4, '#3b7ddd'); box(tx - sc, ty - sc * 2.5, sc * .65, sc * .2, '#d64545'); c2.strokeStyle = '#f2c94c'; c2.lineWidth = sc * .3; c2.beginPath(); c2.moveTo(tx - sc * .4, ty - sc * 2.3); c2.lineTo(tx + sc * 1.2, ty - sc * .1); c2.stroke(); return; }
+      if (k === 'pine') { box(tx - sc * .12, ty - sc * 1.2, sc * .24, sc * 1.2, '#6b4a2b'); c2.fillStyle = '#2f6f3a'; for (let i = 0; i < 3; i++) { c2.beginPath(); c2.moveTo(tx, ty - sc * (4 - i * .9)); c2.lineTo(tx - sc * (.7 + i * .3), ty - sc * (2.6 - i * .7)); c2.lineTo(tx + sc * (.7 + i * .3), ty - sc * (2.6 - i * .7)); c2.fill(); } return; }
+      box(tx - sc * .15, ty - sc * 2, sc * .3, sc * 2, '#6b4a2b');
       c2.fillStyle = '#2f7a3d'; c2.beginPath(); c2.arc(tx, ty - sc * 2.6, sc * 1.1, 0, 7); c2.fill();
       c2.fillStyle = '#3f9a4d'; c2.beginPath(); c2.arc(tx - sc * .3, ty - sc * 2.9, sc * .7, 0, 7); c2.fill();
     };
@@ -1204,6 +1377,7 @@ function driveRun(d) {
       const cNow = curveAt(dist);
       bg += cNow * v * dt * 260;
       x += (ip.steer * 2.6 + cNow * v * v * .75 + (drunk ? Math.sin(t * .9) * .5 : 0)) * dt * (v > .5 ? 1 : 0); x = Math.max(-5, Math.min(3.2, x));
+      if (inp.brake && !bPrev) bDown = t; bPrev = inp.brake; // 煞車要在狀況出現後才踩下去，才算反應時間
       // 事件
       if (!ev && plan.length && dist >= nextAt) spawn();
       if (ev && ev.kind === 'light') {
@@ -1211,18 +1385,27 @@ function driveRun(d) {
         if (ev.change) {
           if (ev.st === 'g' && ahead < ev.trig) { ev.st = 'y'; ev.t0 = t; if (tired) lidPlan = t + .05; }
           if (ev.st === 'y' && t - ev.t0 > 1.6) ev.st = 'r';
-          if ((ev.st === 'y' || ev.st === 'r') && ev.rt == null && inp.brake) { ev.rt = t - ev.t0; rts.push(ev.rt); say(`反應時間 ${ev.rt.toFixed(2)} 秒`, 'ok'); }
+          if ((ev.st === 'y' || ev.st === 'r') && ev.rt == null && inp.brake && bDown >= ev.t0) { ev.rt = t - ev.t0; rts.push(ev.rt); say(`反應時間 ${ev.rt.toFixed(2)} 秒`, 'ok'); }
           if (ev.st === 'r' && v < .3 && ahead >= 0 && !ev.wait) { ev.wait = t; say('停好了！等綠燈……'); }
           if (ev.wait && t - ev.wait > 1.8) { ev.st = 'g2'; ev.wait = null; say('綠燈，出發！'); }
         }
-        if (ahead < 0 && !ev.passed) { ev.passed = true; if (ev.st === 'r' && v > 1) say('闖紅燈了！太慢踩煞車。', 'no'); if (ev.change && ev.rt == null) { ev.rt = Math.max(1.5, t - (ev.t0 || t)); rts.push(ev.rt); } }
+        if (ahead < 0 && !ev.passed) { ev.passed = true; if (ev.st === 'r' && v > 1) { st.red++; say('闖紅燈了！太慢踩煞車。', 'no'); } if (ev.change && ev.rt == null) { ev.rt = Math.max(1.5, t - (ev.t0 || t)); rts.push(ev.rt); } }
         if (ev.passed && ahead < -10) { ev = null; nextAt = dist + 18 + Math.random() * 20; }
-      } else if (ev && ev.kind === 'ball') {
+      } else if (ev && CROSS[ev.kind]) { // 突然衝出來：球、行人、狗、機車
+        if (ev.vz) ev.z += (ev.st === 'roll' ? ev.vz : 0) * dt;
         const ahead = ev.z - dist;
-        if (ev.st === 'wait' && ahead < 18) { ev.st = 'roll'; ev.t0 = t; if (tired) lidPlan = t + .05; }
-        if (ev.st === 'roll') { ev.bx -= 3.2 * dt; if (ev.rt == null && inp.brake) { ev.rt = t - ev.t0; rts.push(ev.rt); say(`反應時間 ${ev.rt.toFixed(2)} 秒`, 'ok'); } }
-        if (ev.st === 'roll' && ahead < 1 && !ev.hit && Math.abs(ev.bx - x) < 1.6) { ev.hit = true; say('碰！撞到球了，還好沒有人受傷。', 'no'); }
-        if (ahead < -3 || ev.bx < -7) { if (ev.rt == null) { ev.rt = Math.max(1.5, t - (ev.t0 || t)); rts.push(ev.rt); } ev = null; nextAt = dist + 18 + Math.random() * 20; }
+        if (ev.st === 'wait' && ahead < ev.trig) { ev.st = 'roll'; ev.t0 = t; if (tired) lidPlan = t + .05; }
+        if (ev.st === 'roll') { ev.bx += ev.vx * dt; if (ev.rt == null && inp.brake && bDown >= ev.t0) { ev.rt = t - ev.t0; rts.push(ev.rt); say(`反應時間 ${ev.rt.toFixed(2)} 秒`, 'ok'); } }
+        if (ev.st === 'roll' && ahead < 1.2 && ahead > -1 && !ev.hit && Math.abs(ev.bx - x) < 1.4) { ev.hit = true; st.hit++; say({ ball: '碰！撞到球了，還好沒有人受傷。', ped: '危險！撞到行人了！', dog: '撞到小狗了！要更早煞車。', scooter: '和機車擦撞了！' }[ev.kind], 'no'); }
+        if (ahead < -3 || ahead > 45 || ev.bx < -7.5 || ev.bx > 5.5) { if (ev.rt == null) { ev.rt = Math.max(1.5, t - (ev.t0 || t)); rts.push(ev.rt); } ev = null; nextAt = dist + 16 + Math.random() * 16; }
+      } else if (ev && ev.kind === 'car') { // 前車突然煞車
+        ev.z += ev.cv * dt; const ahead = ev.z - dist;
+        if (ev.st === 'go' && (ahead < 22 || t - ev.ts > 7)) { ev.st = 'brake'; ev.t0 = t; if (tired) lidPlan = t + .05; }
+        if (ev.st === 'brake') { ev.cv = Math.max(0, ev.cv - 9 * dt); if (ev.cv === 0) { ev.stopT = ev.stopT || t; if (t - ev.stopT > 1.6) ev.st = 'away'; } }
+        if (ev.st === 'away') ev.cv = Math.min(15, ev.cv + 5 * dt);
+        if (ev.st !== 'go' && ev.rt == null && inp.brake && bDown >= ev.t0) { ev.rt = t - ev.t0; rts.push(ev.rt); say(`反應時間 ${ev.rt.toFixed(2)} 秒`, 'ok'); }
+        if (ahead < 2.6 && Math.abs(x) < 1.5 && !ev.hit) { ev.hit = true; st.hit++; v = Math.min(v, ev.cv); say('追撞前車了！要保持安全距離。', 'no'); }
+        if ((ev.st === 'away' && ahead > 45) || ahead < -8) { if (ev.rt == null) { ev.rt = 1.5; rts.push(ev.rt); } ev = null; nextAt = dist + 16 + Math.random() * 16; }
       }
       if (!ev && !plan.length && endAt == null) endAt = t + 2.5;
       if (tired) { if (t >= lidPlan) { lid = Math.min(1, lid + dt * 2.2); if (lid >= 1 && t - lidPlan > .9) lidPlan = t + 4 + Math.random() * 3; } else lid = Math.max(0, lid - dt * 3); lidT.style.height = lidB.style.height = lid * 50 + '%'; }
@@ -1232,6 +1415,8 @@ function driveRun(d) {
       if (drunk) { c2.translate(W2 / 2, H2 / 2); c2.rotate(Math.sin(t * 1.7) * .05); c2.translate(-W2 / 2 + Math.sin(t * 1.1) * 10, -H2 / 2); }
       const scene = () => {
         const sky = c2.createLinearGradient(0, 0, 0, HZ); sky.addColorStop(0, '#5aa9e6'); sky.addColorStop(1, '#cfe9f7'); c2.fillStyle = sky; c2.fillRect(-60, -60, W2 + 120, HZ + 60);
+        c2.fillStyle = '#fff6c8'; c2.beginPath(); c2.arc(540 - bg * .05 % 40, 34, 16, 0, 7); c2.fill();
+        clouds.forEach(cl => { const cx = ((cl.x - bg * .3 - t * 6) % 760 + 760) % 760 - 60; c2.fillStyle = 'rgba(255,255,255,.9)'; c2.beginPath(); c2.ellipse(cx, cl.y, 26 * cl.s, 9 * cl.s, 0, 0, 7); c2.ellipse(cx + 14 * cl.s, cl.y - 6 * cl.s, 16 * cl.s, 9 * cl.s, 0, 0, 7); c2.fill(); });
         // 遠山（彎道時會左右移動）
         c2.fillStyle = '#8fb3c9'; c2.beginPath(); c2.moveTo(-60, HZ);
         for (let i = -60; i <= W2 + 60; i += 20) c2.lineTo(i, HZ - 22 - 16 * Math.sin((i + bg) / 55) - 9 * Math.sin((i + bg) / 23));
@@ -1243,14 +1428,17 @@ function driveRun(d) {
           if (yn < HZ) continue;
           const cn = W2 / 2 + (n.off - x) * sn, cf = W2 / 2 + (f.off - x) * sf;
           const alt = Math.floor(f.idx / 2) % 2;
-          c2.fillStyle = alt ? '#7cc46a' : '#71b85f'; c2.fillRect(-60, yf, W2 + 120, yn - yf + 1);
           const mid = -1.75;
+          const zn = zoneAt(dist + f.d), GC = { town: ['#7cc46a', '#71b85f'], city: ['#b8b3aa', '#ada79d'], field: ['#a3d063', '#94c455'], park: ['#6fc07a', '#64b46e'] }[zn];
+          c2.fillStyle = alt ? GC[0] : GC[1]; c2.fillRect(-60, yf, W2 + 120, yn - yf + 1);
+          if (zn === 'city') { quad(cn + mid * sn, yn, 5.2 * sn, cf + mid * sf, yf, 5.2 * sf, alt ? '#d8d2c6' : '#cfc8bb'); }
+          if (zn === 'park' && f.idx % 6 < 3) { c2.fillStyle = '#5fb3d9'; const rx = cn + (mid - 16) * sn; c2.fillRect(rx - 4 * sn, yf, 6 * sn, yn - yf + 1); }
           quad(cn + mid * sn, yn, 3.9 * sn, cf + mid * sf, yf, 3.9 * sf, alt ? '#d64545' : '#f4f4f4');
           quad(cn + mid * sn, yn, 3.65 * sn, cf + mid * sf, yf, 3.65 * sf, alt ? '#6d7682' : '#727b87');
           if (alt) quad(cn + mid * sn, yn, .1 * sn, cf + mid * sf, yf, .1 * sf, '#ffd84a');
         }
         const objs = [];
-        trees.forEach(o => { while (o.z < dist + 1) o.z += 60 * 14; objs.push({ z: o.z, f: () => drawTree(o) }); });
+        trees.forEach(o => { if (o.z < dist + 1) { while (o.z < dist + 1) o.z += 84 * 9; roll(o); } objs.push({ z: o.z, f: () => drawTree(o) }); });
         if (ev && ev.kind === 'light') objs.push({ z: ev.z, f: () => {
           const [sx, sy, sc, dd] = P(2.6, ev.z), [l1x, l1y] = P(-1.75, ev.z), [l2x] = P(1.75, ev.z); if (dd < 1.2) return;
           c2.fillStyle = '#fff'; c2.fillRect(l1x, l1y - sc * .1, l2x - l1x, sc * .25);
@@ -1260,6 +1448,22 @@ function driveRun(d) {
           [['r', 1], ['y', 0], ['g', -1]].forEach(([k2, oy2]) => { const on = k2 === ev.st[0]; c2.fillStyle = on ? col : '#555'; if (on) { c2.shadowColor = col; c2.shadowBlur = 14; } c2.beginPath(); c2.arc(sx, sy - sc * 4.8 - oy2 * sc, sc * .4, 0, 7); c2.fill(); c2.shadowBlur = 0; });
         } });
         if (ev && ev.kind === 'ball' && ev.st === 'roll') objs.push({ z: ev.z, f: () => { const [bx2, by2, sc, dd] = P(ev.bx, ev.z); if (dd < .6) return; c2.fillStyle = 'rgba(0,0,0,.25)'; c2.beginPath(); c2.ellipse(bx2, by2, sc * .5, sc * .12, 0, 0, 7); c2.fill(); const g = c2.createRadialGradient(bx2 - sc * .15, by2 - sc * .65, sc * .05, bx2, by2 - sc * .5, sc * .5); g.addColorStop(0, '#ffb199'); g.addColorStop(1, '#e04a2a'); c2.fillStyle = g; c2.beginPath(); c2.arc(bx2, by2 - sc * .5, sc * .5, 0, 7); c2.fill(); } });
+        if (ev && CROSS[ev.kind] && ev.kind !== 'ball' && ev.st === 'roll') objs.push({ z: ev.z, f: () => {
+          const [px, py, sc, dd] = P(ev.bx, ev.z); if (dd < .6) return;
+          const B = (x0, y0, w, h, c) => { c2.fillStyle = c; c2.fillRect(px + x0 * sc, py - y0 * sc - h * sc, w * sc, h * sc); };
+          c2.fillStyle = 'rgba(0,0,0,.25)'; c2.beginPath(); c2.ellipse(px, py, sc * .6, sc * .14, 0, 0, 7); c2.fill();
+          if (ev.kind === 'ped') { const sw = Math.sin(t * 9) * .12; B(-.22 + sw, 0, .16, .8, '#2a3d66'); B(.06 - sw, 0, .16, .8, '#2a3d66'); B(-.3, .8, .6, .7, '#f2c94c'); B(-.18, 1.5, .36, .34, '#f2c9a0'); B(-.2, 1.76, .4, .14, '#2b2b2b'); }
+          else if (ev.kind === 'dog') { const sw = Math.sin(t * 14) * .08; B(-.5, .25, 1, .35, '#a0703a'); B(.38, .45, .3, .3, '#a0703a'); B(.55, .55, .12, .1, '#2a2238'); B(-.4 + sw, 0, .1, .25, '#8a5a2a'); B(.3 - sw, 0, .1, .25, '#8a5a2a'); B(-.62, .5, .14, .1, '#8a5a2a'); }
+          else if (ev.kind === 'scooter') { B(-.5, .15, 1, .35, '#d64545'); c2.fillStyle = '#222'; c2.beginPath(); c2.arc(px - .38 * sc, py - .15 * sc, .16 * sc, 0, 7); c2.arc(px + .38 * sc, py - .15 * sc, .16 * sc, 0, 7); c2.fill(); B(-.2, .5, .4, .55, '#3b7ddd'); B(-.16, 1.05, .32, .32, '#ffffff'); B(.25, .45, .08, .5, '#666'); }
+        } });
+        if (ev && ev.kind === 'car') objs.push({ z: ev.z, f: () => {
+          const [px, py, sc, dd] = P(0, ev.z); if (dd < 1.5) return;
+          const B = (x0, y0, w, h, c) => { c2.fillStyle = c; c2.fillRect(px + x0 * sc, py - y0 * sc - h * sc, w * sc, h * sc); };
+          c2.fillStyle = 'rgba(0,0,0,.3)'; c2.beginPath(); c2.ellipse(px, py, sc * 1.1, sc * .18, 0, 0, 7); c2.fill();
+          B(-.95, .25, 1.9, .65, '#4f7fb8'); B(-.75, .9, 1.5, .5, '#3d6a9e'); B(-.6, .95, 1.2, .35, '#cfe3f0'); B(-.8, .1, .25, .2, '#222'); B(.55, .1, .25, .2, '#222'); B(-.3, .35, .6, .18, '#f4f4f4');
+          const on = ev.st === 'brake' || (ev.st === 'away' && ev.cv < 3); if (on) { c2.shadowColor = '#ff3030'; c2.shadowBlur = 16; }
+          B(-.9, .62, .3, .16, on ? '#ff3030' : '#8a2020'); B(.6, .62, .3, .16, on ? '#ff3030' : '#8a2020'); c2.shadowBlur = 0;
+        } });
         objs.sort((a, b) => b.z - a.z).forEach(o => o.f());
       };
       scene();
@@ -1273,11 +1477,11 @@ function driveRun(d) {
       const dash = c2.createLinearGradient(0, H2 - 80, 0, H2); dash.addColorStop(0, '#3d3450'); dash.addColorStop(1, '#1f1a2b');
       c2.fillStyle = dash; c2.beginPath(); c2.moveTo(0, H2); c2.lineTo(0, H2 - 62); c2.quadraticCurveTo(W2 / 2, H2 - 92, W2, H2 - 62); c2.lineTo(W2, H2); c2.fill();
       c2.fillStyle = '#2a2238'; c2.fillRect(W2 / 2 - 60, 10, 120, 26); c2.fillStyle = '#9fc6d9'; c2.fillRect(W2 / 2 - 54, 14, 108, 18);
-      if (Math.abs(x) > 1.3 && v > 2 && msgT <= 0) say('車子偏出車道了！轉方向盤回到中間。', 'no');
+      if (Math.abs(x) > 1.3 && v > 2) { st.off += dt; if (msgT <= 0) say('車子偏出車道了！轉方向盤回到中間。', 'no'); }
       msgT -= dt; if (msgT <= 0) msg.className = 'dmsg';
       spd.textContent = Math.round(v * 3.6) + ' km/h';
       wheel.style.setProperty('--r', (ip.steer * 60) + 'deg');
-      if (endAt != null && t > endAt) { window.removeEventListener('keydown', kd); window.removeEventListener('keyup', ku); closeOv(); return done(rts); }
+      if (endAt != null && t > endAt) { window.removeEventListener('keydown', kd); window.removeEventListener('keyup', ku); closeOv(); return done({ rts, ...st, time: t }); }
       if (!$('#dcv', card)) return;
       requestAnimationFrame(loop);
     };
@@ -1435,7 +1639,7 @@ async function miniBreath() {
     looping = false;
     let good = 0;
     ul.querySelectorAll('.brq').forEach(li => { const ans = R[+li.dataset.i][key]; li.classList.add('done'); li.querySelectorAll('.pill').forEach(x => { if (x.dataset.v === ans) x.classList.add('right'); else if (x.classList.contains('on')) x.classList.add('wrong'); }); if (pick[li.dataset.i] === ans) good++; });
-    if (good < R.length) allOk = false;
+    if (good < R.length) { allOk = false; miss(); }
     $('#bck', card).parentElement.innerHTML = good === R.length ? '<b class="sfb ok">全部正確！</b>' : `<b class="sfb no">答對 ${good}／${R.length}，綠色是正確答案。${k === 'in' ? '吸氣時胸腔變大，肺內壓力變小，空氣才會流進來。' : '呼氣時胸腔變小，肺內壓力變大，氣體被擠出去。'}</b>`;
     seen.add(k); bi.disabled = bo.disabled = false;
     if (seen.size === 2) $('.go', card).hidden = false;
@@ -1457,7 +1661,7 @@ const HOMEO = {
       { t: '食慾增加', ok: 0, why: '食慾增加是為了產生更多能量，是太冷時的反應。' },
     ], done: '體溫上升 → 刺激腦內的體溫控制中樞 → 流汗、皮膚微血管擴張、活動力下降 → 體溫回到 37℃ 左右。' },
   cold: { title: '從泳池上岸，風一吹好冷', g: { n: '體溫', u: '℃', lo: 36.5, hi: 37.5, min: 34, max: 39, start: 35.6, dp: 1 },
-    intro: '泡在冷水裡太久，身體的熱量一直散失，體溫下降了！體溫控制中樞開啟「產熱、減少散熱」。選出身體會做的反應（不只一個）。',
+    intro: '上岸後身上的水蒸發，加上風一吹，熱量一直散失，體溫下降了！體溫控制中樞開啟「產熱、減少散熱」。選出身體會做的反應（不只一個）。',
     cards: [
       { t: '肌肉收縮、顫抖（打哆嗦）', ok: 1, why: '肌肉收縮、顫抖會產生熱量。' },
       { t: '皮膚表面的微血管收縮', ok: 1, why: '流到皮膚表面的血液變少，減少熱量散失，所以嘴唇會發白。' },
@@ -1467,7 +1671,7 @@ const HOMEO = {
       { t: '活動力下降', ok: 0, why: '活動力下降是減少產熱，太熱時才會。' },
     ], done: '體溫下降 → 刺激腦內的體溫控制中樞 → 顫抖、皮膚微血管收縮、食慾增加 → 體溫回到 37℃ 左右。' },
   thirst: { title: '鹹酥雞好鹹', g: { n: '體內水分', u: '', lo: 45, hi: 55, min: 20, max: 80, start: 30, word: 1 },
-    intro: '吃了很鹹的鹹酥雞，剛剛打球又流了一身汗，血液中的水分太少了！選出身體會做的反應（不只一個）。',
+    intro: '吃了很鹹的鹹酥雞，剛剛逛夜市又流了一身汗，血液中的水分太少了！選出身體會做的反應（不只一個）。',
     cards: [
       { t: '腦內發出指令，感覺口渴 → 喝水', ok: 1, why: '口渴的感覺讓人去喝水，增加體內的水分。' },
       { t: '腎臟形成較少的尿液', ok: 1, why: '尿量減少，水分就不會流失太多。' },
@@ -1507,7 +1711,7 @@ async function miniHomeo(s) {
     b.classList.add(x.ok ? 'right' : 'wrong');
     fb.className = 'sfb ' + (x.ok ? 'ok' : 'no'); fb.textContent = (x.ok ? '對！' : '不對：') + x.why;
     if (x.ok) { got++; target = got === need ? mid : g.start + (mid - g.start) * got / (need + .5); }
-    else { wrong++; target = target + (target > mid ? 1 : -1) * (g.hi - g.lo) * .25; }
+    else { wrong++; miss(); target = target + (target > mid ? 1 : -1) * (g.hi - g.lo) * .25; }
     if (got === need) {
       card.querySelectorAll('.hcard').forEach(y => y.disabled = true);
       setTimeout(() => { fb.className = 'sfb ok'; fb.innerHTML = `<b>回到正常範圍了！</b>${esc(c.done)}`; $('.go', card).hidden = false; done(); }, 900);
@@ -1515,6 +1719,165 @@ async function miniHomeo(s) {
   })));
   record('homeo', wrong === 0);
   await waitClick('.go'); clearInterval(tick); closeOv();
+}
+
+/* 泳池來回游：一直游不會冷但血糖下降；停下來省血糖但體溫下降。學生當「身體指揮中心」 */
+async function miniSwim() {
+  const LEN = 50, GOAL = 200;
+  const M = {
+    t: { n: '體溫', u: '℃', lo: 36.5, hi: 37.5, min: 35, max: 39, dp: 1 },
+    s: { n: '血糖', u: '', lo: 70, hi: 140, min: 30, max: 200, dp: 0 },
+    g: { n: '肝糖存量', u: '%', lo: 0, hi: 100, min: 0, max: 100, dp: 0 },
+  };
+  openOv(`<p class="kicker">${esc(D.TAGS.homeo)}・${esc(D.TAGS.sugar)}</p><div class="shead"><h2 class="q">泳池來回游 200 公尺</h2><b class="sdist" id="sdist">0／200 公尺</b></div>
+    <div class="swim">
+      <div class="smeters">${['t', 's', 'g'].map(k => `<div class="smt ${k}"><span>${M[k].n}</span><div class="str">${k !== 'g' ? `<i class="sz" style="left:${(M[k].lo - M[k].min) / (M[k].max - M[k].min) * 100}%;width:${(M[k].hi - M[k].lo) / (M[k].max - M[k].min) * 100}%"></i>` : ''}<i class="sf" id="sf${k}"></i></div><b id="sv${k}"></b></div>`).join('')}</div>
+      <div class="spool"><canvas id="scv" width="640" height="190"></canvas><div class="smsg" id="smsg"></div>
+        <div class="sstart" id="sstart"><b>身體指令：什麼時候分泌？有什麼作用？</b><span><i>腎上腺素</i>運動、緊張時分泌：心跳加快、血糖上升</span><span><i>升糖素</i>血糖偏低時分泌：肝糖分解，血糖上升</span><span><i>胰島素</i>血糖偏高時分泌：葡萄糖進入細胞，血糖下降</span><em>看完後，點「划水」開始游</em></div>
+        <div class="ssup" id="ssup" hidden><p id="swall">到池邊了！要吃東西，還是繼續游？</p><button class="btn ssnack" data-k="banana">🍌 吃香蕉</button><button class="btn ssnack" data-k="drink">🧃 喝運動飲料</button><button class="btn go2x" id="sgo">繼續游 →</button></div></div>
+      <div class="sctl"><button class="btn sstroke" id="sstroke">🏊 划水</button>
+        <div class="scmd"><p>身體指令</p><div>${[['adr', '分泌腎上腺素'], ['glu', '分泌升糖素'], ['ins', '分泌胰島素']].map(([k, n]) => `<button class="btn scb" data-c="${k}">${n}</button>`).join('')}</div></div></div>
+      <p class="muted sk">一下一下點「划水」往前游（電腦可按空白鍵）。游太慢會冷，游太快會熱，要用游的快慢讓體溫留在綠色範圍。</p>
+      <p class="muted sk">要在對的時機按「身體指令」，按錯會扣一顆愛心。</p>
+    </div>`, 'mini swimwin');
+  const cv = $('#scv', card), c = cv.getContext('2d'), W = 640, H = 190, X0 = 46, X1 = W - 46;
+  const msg = $('#smsg', card), sup = $('#ssup', card), dist0 = $('#sdist', card);
+  let temp = 37, sugar = 105, gly = 100, spd = 0, dist = 0, t = 0, green = 0, last = performance.now();
+  let sweat = 0, boost = 0, adrLap = -1, sprint = false, adrN = 0, gTo = 0, iTo = 0, started = false, warnS = '', tW = 0, sW = 0, paused = false, atWall = false, wallIdx = 0, eat = null, shiver = 0, ins = 0, glucN = 0, wrong = 0, cdT = 0, cdS = 0, msgT = 0, bub = [];
+  const snacks = { banana: 1, drink: 1 }, ate = [];
+  const say = (s, cls) => { if (!sup.hidden) { $('#swall', card).textContent = s; return; } msg.textContent = s; msg.className = 'smsg on ' + (cls || ''); msgT = 2.6; };
+  const draw = () => {
+    for (const [k, v] of [['t', temp], ['s', sugar], ['g', gly]]) {
+      const m = M[k], p = Math.max(0, Math.min(100, (v - m.min) / (m.max - m.min) * 100));
+      $('#sf' + k, card).style[k === 'g' ? 'width' : 'left'] = p + '%';
+      $('#sv' + k, card).textContent = v.toFixed(m.dp) + (m.u ? ' ' + m.u : '');
+      if (k !== 'g') $('#sv' + k, card).className = v < m.lo ? 'lo' : v > m.hi ? 'hi' : 'ok';
+      const bad = k !== 'g' && (v < m.lo || v > m.hi);
+      card.querySelector('.smt.' + k).classList.toggle('warn', bad);
+    }
+    dist0.textContent = `${Math.min(GOAL, Math.floor(dist))}／${GOAL} 公尺`;
+    // 泳池
+    const g = c.createLinearGradient(0, 0, 0, H); g.addColorStop(0, '#5ec4e8'); g.addColorStop(1, '#2f9fd0'); c.fillStyle = g; c.fillRect(0, 0, W, H);
+    c.fillStyle = 'rgba(255,255,255,.18)'; for (let i = 0; i < 9; i++) { const yy = 20 + i * 20 + Math.sin(t * 1.3 + i) * 3; c.fillRect(((t * 22 + i * 70) % (W + 80)) - 80, yy, 60, 3); }
+    c.fillStyle = '#e8e2d0'; c.fillRect(0, 0, X0 - 10, H); c.fillRect(X1 + 10, 0, W - X1 - 10, H);
+    c.fillStyle = '#c9c1aa'; c.fillRect(X0 - 14, 0, 4, H); c.fillRect(X1 + 10, 0, 4, H);
+    for (let i = 0; i < (X1 - X0) / 12; i++) { c.fillStyle = i % 4 < 2 ? '#d64545' : '#ffffff'; c.fillRect(X0 + i * 12, 6, 10, 8); c.fillRect(X0 + i * 12, H - 14, 10, 8); }
+    c.fillStyle = '#1d4f7a'; c.fillRect(X0 + 20, H / 2 - 3, X1 - X0 - 40, 6); c.fillRect(X0 + 20, H / 2 - 16, 6, 32); c.fillRect(X1 - 26, H / 2 - 16, 6, 32);
+    c.font = 'bold 13px sans-serif'; c.fillStyle = '#6a6280'; c.textAlign = 'center'; c.fillText('起點', X0 / 2 - 4, H / 2 + 4); c.fillText(LEN + 'm', (X1 + W) / 2 + 4, H / 2 + 4);
+    // 泳者
+    const lap = Math.floor(dist / LEN), f = (dist % LEN) / LEN, dir = lap % 2 ? -1 : 1;
+    const px = dist >= GOAL ? X0 : X0 + (dir > 0 ? f : 1 - f) * (X1 - X0), py = H / 2 - 34;
+    for (const b of bub) { c.fillStyle = `rgba(255,255,255,${b.a})`; c.beginPath(); c.arc(b.x, b.y, b.r, 0, 7); c.fill(); }
+    c.save(); c.translate(px, py); c.scale(dir, 1);
+    const arm = Math.sin(t * 9) * (spd > .3 ? 1 : .2);
+    c.fillStyle = 'rgba(0,40,80,.25)'; c.beginPath(); c.ellipse(-8, 6, 34, 9, 0, 0, 7); c.fill();
+    c.fillStyle = '#f2c9a0'; c.fillRect(-36, -2 + arm * 3, 14, 5); c.fillRect(-36, 6 - arm * 3, 14, 5);
+    c.fillStyle = '#2a3d66'; c.fillRect(-22, -4, 26, 14);
+    c.fillStyle = '#f2c9a0'; c.fillRect(-6 + arm * 10, -14, 22, 5); c.fillRect(-6 - arm * 10, 13, 22, 5);
+    c.fillStyle = '#f2c9a0'; c.beginPath(); c.arc(12, 3, 9, 0, 7); c.fill(); c.fillStyle = '#d64545'; c.beginPath(); c.arc(10, 3, 9, Math.PI * .55, Math.PI * 1.45); c.fill(); c.fillRect(4, -6, 8, 18);
+    c.restore();
+    if (shiver > 0 || temp < M.t.lo) { c.fillStyle = 'rgba(160,210,255,.35)'; c.fillRect(0, 0, W, H); }
+    if (temp > M.t.hi) { c.fillStyle = 'rgba(255,140,120,.22)'; c.fillRect(0, 0, W, H); }
+    if (eat) { c.fillStyle = 'rgba(255,255,255,.9)'; c.fillRect(px - 26, py - 40, 52, 30); c.font = '22px sans-serif'; c.fillText(eat.k === 'banana' ? '🍌' : '🧃', px, py - 17); }
+  };
+  const cmd = (b) => {
+    if (!started || dist >= GOAL || b.disabled) return;
+    b.disabled = true; setTimeout(() => { b.disabled = false; }, 900);
+    const k = b.dataset.c, bad = (txt, tag) => { miss(); if (tag === 'sugar') sW++; else tW++; wrong++; b.classList.add('wrong'); setTimeout(() => b.classList.remove('wrong'), 600); say('不對：' + txt, 'no'); };
+    const good = txt => { b.classList.add('right'); setTimeout(() => b.classList.remove('right'), 600); say(txt, 'ok'); };
+    if (k === 'adr') {
+      if (spd < .5 || atWall) bad('現在停著沒有在運動，也不緊張，不會分泌腎上腺素。', 'sugar');
+      else if (adrLap === wallIdx) say('這一趟已經分泌過腎上腺素了，游到下一趟再說。');
+      else { adrLap = wallIdx; adrN++; boost = 4; const use = Math.min(gly, 8); gly -= use; gTo += 10; good('運動時分泌腎上腺素：心跳加快、血糖上升，游得更有力！'); }
+    } else if (k === 'glu') {
+      if (gly <= 1) return say('肝糖用完了，升糖素沒辦法再提高血糖！到池邊吃東西吧。', 'no');
+      glucN++; const use = Math.min(gly, 34); gly -= use; gTo += use * 1.1;
+      if (sugar > M.s.hi - 20) bad('血糖並不低，再分泌升糖素會讓血糖太高！', 'sugar');
+      else good('升糖素讓肝糖分解成葡萄糖，血糖回升了。肝糖存量也變少了。');
+    } else if (k === 'ins') {
+      ins++; iTo += 30;
+      if (sugar < M.s.hi - 10) bad('血糖不高，分泌胰島素會讓血糖更低！', 'sugar');
+      else good('胰島素讓葡萄糖進入細胞，血糖下降了。');
+    } else if (k === 'shiv') {
+      if (temp >= 37.1) bad(temp > M.t.hi ? '體溫已經偏高，再顫抖產熱會更熱！' : '現在體溫正常，不需要顫抖產熱。', 'homeo');
+      else { shiver = 5; good('肌肉顫抖會產生熱量，皮膚血管收縮可以減少散熱。'); }
+    } else {
+      if (temp < 37.3) { temp -= .2; bad('體溫不高，流汗、血管擴張會散失更多熱量，體溫會更低！', 'homeo'); }
+      else { sweat = 5; good('皮膚血管擴張，熱量傳到池水裡；也會流汗，只是汗混進水裡感覺不到。'); }
+    }
+    draw();
+  };
+  card.querySelectorAll('.scb').forEach(b => b.addEventListener('click', () => cmd(b)));
+  const stroke = () => { if (paused || dist >= GOAL || eat) return; if (!started) { started = true; $('#sstart', card).hidden = true; last = performance.now(); } if (atWall && !sup.hidden) return; atWall = false; const weak = (sugar < 60 ? .45 : 1) * (temp < 36 ? .7 : 1); spd = Math.min(6.5 * weak * (boost > 0 ? 1.3 : 1), spd + 1.25 * weak * (boost > 0 ? 1.3 : 1)); bub.push({ x: 0, y: 0, r: 3, a: .8, fresh: 1 }); };
+  $('#sstroke', card).addEventListener('pointerdown', e => { e.preventDefault(); stroke(); });
+  const kd = e => { if (e.key === ' ' || e.key === 'ArrowRight' || e.key === 'ArrowLeft') { e.preventDefault(); if (!e.repeat) stroke(); } };
+  window.addEventListener('keydown', kd);
+  $('#sgo', card).addEventListener('click', () => { if (eat) return; sup.hidden = true; atWall = false; say('繼續游！划水前進。'); });
+  sup.querySelectorAll('.ssnack').forEach(b => b.addEventListener('click', () => {
+    const k = b.dataset.k; if (!snacks[k] || eat || paused) return; snacks[k]--; b.disabled = true; ate.push(k);
+    eat = { k, left: k === 'banana' ? 2.5 : 1.5, add: k === 'banana' ? 45 : 35 };
+    say(k === 'banana' ? '吃香蕉中……停在池邊時，體溫會下降喔。' : '喝運動飲料中……');
+  }));
+  await new Promise(finish => {
+    const loop = now => {
+      if (!card.querySelector('#scv')) return finish();
+      const dt = Math.min(.05, (now - last) / 1000); last = now;
+      if (started && !paused) {
+        t += dt;
+        // 移動
+        spd *= Math.exp(-.85 * dt); if (spd < .05) spd = 0;
+        const before = dist; dist += spd * dt;
+        const nextWall = (wallIdx + 1) * LEN;
+        if (dist >= nextWall && before < nextWall) { dist = nextWall; spd = 0; wallIdx++; if (dist < GOAL) { atWall = true; sup.hidden = !(snacks.banana + snacks.drink); if (sup.hidden) say(`游完 ${dist} 公尺，轉身繼續游！`); else { msg.className = 'smsg'; msgT = 0; $('#swall', card).textContent = `游完 ${dist} 公尺，到池邊了！要吃東西，還是繼續游？`; } } }
+        // 體溫：游泳時肌肉產熱；停下來時水帶走熱
+        const prod = .03 + .024 * spd + .0008 * spd * spd + (shiver > 0 ? .14 : 0), loss = .11 + (sweat > 0 ? .16 : 0);
+        temp += (prod - loss) * .6 * dt; temp = Math.max(35.2, Math.min(38.4, temp));
+        if (shiver > 0) shiver -= dt;
+        if (sweat > 0) sweat -= dt;
+        if (boost > 0) boost -= dt;
+        if (!sprint && dist >= GOAL - LEN && !atWall) { sprint = true; say('教練吹哨：「最後 50 公尺，衝刺！」'); }
+        // 血糖：肌肉用掉葡萄糖，游越快用越多
+        sugar -= (.35 + .7 * spd) * dt;
+        if (eat) { const a = eat.add / eat.left * dt; sugar += a; eat.done = (eat.done || 0) + a; if (eat.done >= eat.add) { say(eat.k === 'banana' ? '吃完香蕉了！食物消化後，葡萄糖進入血液。' : '喝完了！糖分很快被吸收。', 'ok'); eat = null; } }
+        if (gTo > 0) { const a = Math.min(gTo, 22 * dt); sugar += a; gTo -= a; }
+        if (iTo > 0) { const a = Math.min(iTo, 22 * dt); sugar -= a; iTo -= a; }
+        sugar = Math.max(35, Math.min(190, sugar));
+        if (temp >= M.t.lo && temp <= M.t.hi && sugar >= M.s.lo && sugar <= M.s.hi) green += dt;
+        cdS -= dt;
+        // 量表掉出範圍時提醒一次（要學生自己按身體指令）
+        const w = temp < M.t.lo ? '體溫偏低了！划快一點，讓肌肉產熱。' : temp > M.t.hi ? '游太快，體溫偏高了！放慢一點。' : sugar < M.s.lo ? (gly > 1 ? '血糖偏低了！' : '') : sugar > M.s.hi ? '血糖偏高了！' : '';
+        if (w && w !== warnS) say(w.endsWith('！') ? w + '要分泌什麼激素？' : w, 'no');
+        warnS = w;
+        if (sugar < M.s.lo && gly <= 1 && cdS <= 0 && !eat) { cdS = 8; say('肝糖用完了，升糖素也沒辦法了！游到池邊吃東西補充。', 'no'); }
+        if (sugar < 60 && msgT <= 0) say('肚子好餓、手腳沒力……游不快了。', 'no');
+        if (dist >= GOAL) { window.removeEventListener('keydown', kd); draw(); return finish(); }
+        msgT -= dt; if (msgT <= 0) msg.className = 'smsg';
+        // 泡泡
+        const lap = Math.floor(dist / LEN), f = (dist % LEN) / LEN, dir = lap % 2 ? -1 : 1, px = X0 + (dir > 0 ? f : 1 - f) * (X1 - X0);
+        bub.forEach(b => { if (b.fresh) { b.x = px - dir * 30; b.y = H / 2 - 34 + (Math.random() - .5) * 14; b.fresh = 0; } b.a -= dt * .6; b.r += dt * 4; });
+        bub = bub.filter(b => b.a > 0);
+      }
+      draw();
+      requestAnimationFrame(loop);
+    };
+    requestAnimationFrame(loop);
+  });
+  window.removeEventListener('keydown', kd);
+  record('sugar', sW === 0);
+  const pct = Math.round(green / Math.max(1, t) * 100), star = pct >= 80 ? 3 : pct >= 55 ? 2 : 1;
+  openOv(`<p class="kicker">${esc(D.TAGS.homeo)}・${esc(D.TAGS.sugar)}</p><h2 class="q">游完 200 公尺了！ ${'⭐'.repeat(star)}${'☆'.repeat(3 - star)}</h2>
+    <div class="dsum">
+      <div><span>花的時間</span><b>${t.toFixed(0)} 秒</b></div>
+      <div><span>體溫和血糖都在正常範圍</span><b>${pct}%</b></div>
+      <div class="${wrong ? 'bad' : ''}"><span>下錯指令</span><b>${wrong} 次</b></div>
+      <div><span>分泌腎上腺素／升糖素</span><b>${adrN}／${glucN} 次</b></div>
+      <div><span>肝糖剩下</span><b>${Math.round(gly)}%</b></div>
+      <div><span>吃的東西</span><b>${ate.length ? ate.map(k => k === 'banana' ? '🍌' : '🧃').join(' ') : '沒有吃'}</b></div>
+    </div>
+    <p>游泳時，肌肉靠呼吸作用分解葡萄糖，產生能量和熱量，所以血糖一直下降。</p>
+    <p>升糖素能讓肝糖分解成葡萄糖，但肝糖存量有限，用完就要靠吃東西補充。</p>
+    <div class="row"><button class="btn go">繼續</button></div>`, 'mini');
+  await waitClick('.go'); closeOv();
 }
 
 /* 運動前後的身體儀表板：恆定是「維持在範圍內」 */
@@ -1631,7 +1994,7 @@ async function miniNsys() {
       const r = h.getBoundingClientRect(); FX.burst(r.left + r.width / 2, r.top + Math.min(r.height / 2, 60), { n: 12 });
       if (found.size === 2) done();
     }));
-    svg.querySelector('.miss').addEventListener('click', () => { miss++; fb.className = 'sfb no'; fb.textContent = `這裡不是中樞喔！提示：${found.has('brain') ? '' : '一個在頭裡面，'}${found.has('cord') ? '' : '一個是身體正中間，最粗、最長的那一條。'}`; });
+    svg.querySelector('.miss').addEventListener('click', () => { miss++; missHp(); fb.className = 'sfb no'; fb.textContent = `這裡不是中樞喔！提示：${found.has('brain') ? '' : '一個在頭裡面，'}${found.has('cord') ? '' : '一個是身體正中間，最粗、最長的那一條。'}`; });
   });
   record('path', miss === 0);
   await sleep(500);
@@ -1668,7 +2031,7 @@ async function miniAdjust(s) {
     $('#cchk', card).hidden = true;
     let good = 0;
     card.querySelectorAll('.arow').forEach(r => { const x = P.rows[+r.dataset.i]; if (ans[r.dataset.i] === x.c) good++; r.classList.add('done'); r.querySelectorAll('.pill').forEach(p => { if (+p.dataset.j === x.c) p.classList.add('right'); else if (p.classList.contains('on')) p.classList.add('wrong'); }); });
-    const ok = good === P.rows.length; if (!ok) allOk = false;
+    const ok = good === P.rows.length; if (!ok) { allOk = false; miss(); }
     const fb = $('.fb', card); fb.hidden = false; fb.className = 'fb pop ' + (ok ? 'ok' : 'no');
     fb.innerHTML = `<strong>${ok ? '答對了！' : `答對 ${good}／${P.rows.length} 個`}</strong><p>${P.why}</p><button class="btn go2">繼續</button>`;
     await waitClick('.go2'); closeOv();
@@ -1708,7 +2071,7 @@ async function miniBio() {
     $('#cchk', card).hidden = true;
     let good = 0;
     card.querySelectorAll('.arow').forEach(r => { const c = AN[+r.dataset.i][P.key]; if (ans[r.dataset.i] === c) good++; r.classList.add('done'); r.querySelectorAll('.pill').forEach(p => { if (+p.dataset.j === c) p.classList.add('right'); else if (p.classList.contains('on')) p.classList.add('wrong'); }); });
-    const ok = good === AN.length; if (!ok) allOk = false;
+    const ok = good === AN.length; if (!ok) { allOk = false; miss(); }
     const fb = $('.fb', card); fb.hidden = false; fb.className = 'fb pop ' + (ok ? 'ok' : 'no');
     fb.innerHTML = `<strong>${ok ? '全部答對！' : `答對 ${good}／${AN.length} 個`}</strong><p>${P.why}</p><button class="btn go2">繼續</button>`;
     await waitClick('.go2'); closeOv();
@@ -1723,30 +2086,34 @@ async function miniUrinary() {
     { id: 'ureter', n: '輸尿管', f: '把尿液從腎臟送到膀胱。' },
     { id: 'bladder', n: '膀胱', f: '儲存尿液，有尿意時收縮把尿液排出。' },
     { id: 'urethra', n: '尿道', f: '尿液經過這裡排出體外。' },
+    { id: 'artery', n: '腎動脈', f: '把血液送進腎臟，讓腎臟過濾。', q: '血液經由<b>腎動脈</b>流進腎臟。看箭頭的方向，點一點圖上的<b>腎動脈</b>。' },
+    { id: 'vein', n: '腎靜脈', f: '把腎臟過濾後、比較乾淨的血液送回心臟。', q: '腎臟過濾完的血液，經由<b>腎靜脈</b>流出腎臟。看箭頭的方向，點一點圖上的<b>腎靜脈</b>。' },
   ];
   const svg = sel => `<svg viewBox="0 0 260 330" class="uri">
     <rect x="122" y="10" width="16" height="250" rx="6" fill="#efe3cc" stroke="#b9a988" stroke-width="2"/>
     ${[30, 60, 90, 120, 150, 180, 210, 240].map(y => `<line x1="122" x2="138" y1="${y}" y2="${y}" stroke="#b9a988" stroke-width="2"/>`).join('')}
-    
+    <g class="up vessel${sel.artery ? ' done' : ''}" data-id="artery"><path d="M117 20 L117 230 M117 100 L96 100" stroke="#c94f4f" stroke-width="6" fill="none"/><path class="varr" d="M100 100 l13 -8 v16 Z M117 72 l-8 -12 h16 Z M117 180 l-8 -12 h16 Z"/><path d="M117 20 L117 230 M117 100 L96 100" stroke="transparent" stroke-width="16" fill="none"/></g>
+    <g class="up vessel${sel.vein ? ' done' : ''}" data-id="vein"><path d="M143 20 L143 230 M143 104 L164 104" stroke="#3b7ddd" stroke-width="6" fill="none"/><path class="varr" d="M146 104 l13 -8 v16 Z M143 58 l-8 12 h16 Z M143 166 l-8 12 h16 Z"/><path d="M143 20 L143 230 M143 104 L164 104" stroke="transparent" stroke-width="16" fill="none"/></g>
     <g class="up${sel.kidney ? ' done' : ''}" data-id="kidney"><path d="M88 60 Q58 64 60 100 Q62 138 92 140 Q104 136 100 118 Q92 100 102 84 Q104 62 88 60 Z M172 60 Q202 64 200 100 Q198 138 168 140 Q156 136 160 118 Q168 100 158 84 Q156 62 172 60 Z" fill="#a4473f" stroke="#5e1f1a" stroke-width="3"/></g>
     <g class="up${sel.ureter ? ' done' : ''}" data-id="ureter"><path d="M100 110 Q114 170 118 236 M160 110 Q146 170 142 236" fill="none" stroke="#e7b84d" stroke-width="7" stroke-linecap="round"/><path d="M100 110 Q114 170 118 236 M160 110 Q146 170 142 236" fill="none" stroke="transparent" stroke-width="24"/></g>
     <g class="up${sel.bladder ? ' done' : ''}" data-id="bladder"><path d="M104 236 Q130 222 156 236 Q166 270 130 282 Q94 270 104 236 Z" fill="#f2c94c" stroke="#8a6a12" stroke-width="3"/></g>
     <g class="up${sel.urethra ? ' done' : ''}" data-id="urethra"><path d="M130 282 L130 318" stroke="#e7b84d" stroke-width="7" stroke-linecap="round"/><path d="M130 282 L130 318" stroke="transparent" stroke-width="26"/></g>
-    ${PARTS.filter(p => sel[p.id]).map(p => { const [x, y, a] = { kidney: [210, 96, 'start'], ureter: [50, 186, 'end'], bladder: [172, 262, 'start'], urethra: [140, 318, 'start'] }[p.id]; return `<text x="${x}" y="${y}" text-anchor="${a}" class="ulb">${p.n}</text>`; }).join('')}
+    <g class="vlab">${sel.artery ? '<path d="M106 100 L106 40 L14 40" stroke="#c94f4f"/><circle cx="106" cy="100" r="3" fill="#c94f4f"/><text x="14" y="33" fill="#a83a3a">腎動脈</text>' : ''}${sel.vein ? '<path d="M154 104 L154 40 L246 40" stroke="#3b7ddd"/><circle cx="154" cy="104" r="3" fill="#3b7ddd"/><text x="246" y="33" text-anchor="end" fill="#2a5aa8">腎靜脈</text>' : ''}</g>
+    ${PARTS.filter(p => sel[p.id] && !p.q).map(p => { const [x, y, a] = { kidney: [210, 96, 'start'], ureter: [50, 186, 'end'], bladder: [172, 262, 'start'], urethra: [140, 318, 'start'] }[p.id]; return `<text x="${x}" y="${y}" text-anchor="${a}" class="ulb">${p.n}</text>`; }).join('')}
   </svg>`;
   const sel = {};
   let wrongAll = 0;
   for (const p of PARTS) {
     let first = true;
     while (true) {
-      openOv(`<p class="kicker">${esc(D.TAGS.homeo)}・泌尿系統</p><div class="gpz">${svg(sel)}<div class="gside"><div class="gchip">${esc(p.n)}</div><p>點一點圖上的<b>${esc(p.n)}</b>在哪裡。</p><p class="sfb" id="ufb"></p><button class="btn go" hidden>再試一次</button></div></div>`, 'mini');
+      openOv(`<p class="kicker">${esc(D.TAGS.homeo)}・泌尿系統</p><div class="gpz">${svg(sel)}<div class="gside"><div class="gchip">${esc(p.n)}</div><p>${p.q || `點一點圖上的<b>${esc(p.n)}</b>在哪裡。`}</p><p class="sfb" id="ufb"></p><button class="btn go" hidden>再試一次</button></div></div>`, 'mini');
       const k = await new Promise(r => card.querySelectorAll('.up:not(.done)').forEach(g => g.addEventListener('click', () => r(g.dataset.id))));
       if (k === p.id) { sel[p.id] = 1; if (first) record('homeo', true); break; }
       first = false; wrongAll++; record('homeo', false);
       const w = PARTS.find(x => x.id === k); $('#ufb', card).className = 'sfb no'; $('#ufb', card).textContent = `這裡是${w.n}：${w.f}`; $('.go', card).hidden = false;
       await waitClick('.go');
     }
-    openOv(`<p class="kicker">${esc(D.TAGS.homeo)}・泌尿系統</p><div class="gpz">${svg(sel)}<div class="gside"><div class="gchip ok">${esc(p.n)}</div><p class="sfb ok">找到了！</p><p>${esc(p.n)}：${esc(p.f)}</p><button class="btn go">${p.id === 'urethra' ? '完成' : '下一個'}</button></div></div>`, 'mini');
+    openOv(`<p class="kicker">${esc(D.TAGS.homeo)}・泌尿系統</p><div class="gpz">${svg(sel)}<div class="gside"><div class="gchip ok">${esc(p.n)}</div><p class="sfb ok">找到了！</p><p>${esc(p.n)}：${esc(p.f)}</p><button class="btn go">${p.id === 'vein' ? '完成' : '下一個'}</button></div></div>`, 'mini');
     await waitClick('.go');
   }
   closeOv();
@@ -1912,8 +2279,9 @@ function sugarConfig(kind) {
     events: [{ at: 1, k: 'meal', amt: Math.max(0, bs - 90), dur: 3, short: '喝飲料', label: bs - 90 > 40 ? '一大杯含糖飲料，葡萄糖快速進入血液！' : bs - 90 > 5 ? '喝了一點含糖的飲料。' : '喝白開水，沒有糖。' }] };
   if (kind === 'exam') {
     const skip = (S.breakfast === 'skip');
-    return { title: '會考早上的血糖', goal: skip ? '沒吃早餐就來考試……撐住血糖，大腦才有葡萄糖可以用！' : '有吃早餐。考試時大腦一直在用葡萄糖，注意血糖的變化。', dur: 16, start: skip ? 80 : 105, btns: ['insulin', 'glucagon', 'epi'],
-      events: [{ at: 1, k: 'drain', rate: skip ? -3.2 : -1.6, to: skip ? 55 : null, dur: 12, short: '考試', label: '第一節、第二節、第三節……大腦一直使用葡萄糖。' }] };
+    return { title: '會考早上的血糖', goal: (skip ? '沒吃早餐就來考試……' : '有吃早餐。') + '一發考卷就好緊張，考試時大腦又一直在用葡萄糖。在對的時機派出對的激素！', dur: 19, start: skip ? 80 : 100, btns: ['insulin', 'glucagon', 'epi'],
+      events: [{ at: 1, k: 'drain', rate: 0, dur: 3.5, ctx: 'em', short: '發考卷', label: '① 發考卷了，好緊張！心跳加快、手心冒汗。身體會分泌哪個激素？' },
+        { at: 5, k: 'drain', rate: skip ? -3.6 : -2.2, to: skip ? 55 : 66, dur: 12, short: '考試', label: '② 第一節、第二節、第三節……大腦一直使用葡萄糖。' }] };
   }
   return { title: '夜市到隔天：血糖總挑戰', goal: '四件事接連發生，派出對的激素，讓血糖留在綠色區間。', dur: 34, start: 90, btns: ['insulin', 'glucagon', 'epi'], final: true,
     events: [
@@ -1967,10 +2335,10 @@ async function miniSugar(s) {
     if (id === 'insulin') { ok = v > 120 || (v > 105 && active().some(e => e.k === 'meal')); msg = ok ? '胰島素讓葡萄糖進入細胞、合成肝糖，血糖下降。' : `現在血糖 ${Math.round(v)}，沒有偏高。派胰島素會讓血糖掉得更低！`; }
     else if (id === 'glucagon') { ok = v < 85; msg = ok ? (ctx.includes('ex') || ctx.includes('em') ? '對！血糖偏低了，升糖素讓肝糖分解成葡萄糖，血糖回升。（運動、緊急時，腎上腺素也能讓肝糖分解。）' : '升糖素讓肝臟的肝糖分解成葡萄糖，血糖回升。') : `現在血糖 ${Math.round(v)}，還在正常範圍，不需要升高。升糖素要等血糖「偏低」（綠色區間下方附近）時再派。`; }
     else { ok = ctx.includes('ex') || ctx.includes('em'); msg = ok ? '腎上腺素讓肝糖分解，提供運動或緊急時需要的能量。' : '腎上腺素在運動或緊急狀況時分泌。現在不是這種情況。'; }
-    ok ? good++ : bad++;
+    ok ? good++ : (bad++, miss());
     say(msg, ok ? 'ok' : 'no');
     fx.push({ id, t0: t, amt: h.amt, dur: h.dur });
-    marks.push({ t, id }); drawMark(id);
+    marks.push({ t, id, ok, msg }); drawMark(id);
     cool = 1.2;
   }));
   const shown = new Set();
@@ -2001,7 +2369,7 @@ async function miniSugar(s) {
   const okAll = watch || (pct >= 70 && bad <= 1);
   if (!watch) record('sugar', okAll);
   // 結果頁：自己的血糖曲線
-  const W = 600, H = 290, L = 46, B = 30, T = 40, X = x => L + x / c.dur * (W - L - 10), Y = y => T + (1 - (y - 40) / 160) * (H - T - B);
+  const W = 600, H = marks.some(m => m.ok === false) ? 220 : 290, L = 46, B = 30, T = 40, X = x => L + x / c.dur * (W - L - 10), Y = y => T + (1 - (y - 40) / 160) * (H - T - B);
   const HC = { insulin: '#3b7ddd', glucagon: '#e0912f', epi: '#c94f4f' };
   const ptAt = t0 => hist.reduce((a, b) => Math.abs(b[0] - t0) < Math.abs(a[0] - t0) ? b : a, hist[0] || [0, 90]);
   const grp = [];
@@ -2022,11 +2390,38 @@ async function miniSugar(s) {
     <polyline fill="none" stroke="#d1782f" stroke-width="4" stroke-linejoin="round" points="${hist.map(p => X(p[0]) + ',' + Y(p[1])).join(' ')}"/>
     ${tags}
   </svg>`;
+  const wrongs = []; marks.filter(m => m.ok === false).forEach(m => { if (!wrongs.some(w => w.id === m.id && w.msg === m.msg)) wrongs.push(m); });
+  const wrongHTML = wrongs.length ? `<div class="sbad"><b>這幾次不應該派：</b>${wrongs.slice(0, 3).map(m => `<p><span style="color:${HC[m.id]}">${HORM[m.id].n}</span>：${esc(m.msg)}</p>`).join('')}</div>` : '';
   const legend = watch ? '' : `<p class="legend"><i style="background:#3b7ddd"></i>胰島素 <i style="background:#e0912f"></i>升糖素 <i style="background:#c94f4f"></i>腎上腺素（標籤是你派出激素的時間點）</p>`;
   card.innerHTML = `<p class="kicker">血糖關卡・結果</p><h2 class="q">${watch ? '身體自己把血糖調回來了！' : okAll ? `漂亮！血糖有 ${pct}% 的時間在正常範圍` : `血糖只有 ${pct}% 的時間在正常範圍`}</h2>
-    <div class="chart">${svg}</div>${legend}
-    <p>${watch ? '進食後血糖上升 → 胰島分泌胰島素 → 血糖下降回到正常。之後的關卡，要換你來派激素！' : c.final ? '進食後上升、胰島素讓它下降、太久沒吃會下降、運動或緊急時腎上腺素讓它上升。' : okAll ? '你在對的時機派出了對的激素。' : bad > 1 ? `有 ${bad} 次派錯激素。記得：血糖高用胰島素，血糖低用升糖素，運動和緊急時是腎上腺素。` : '血糖離開綠色區間太久了，下次早一點派激素。'}</p>
+    <div class="chart">${svg}</div>${legend}${wrongHTML}
+    <p>${watch ? '進食後血糖上升 → 胰島分泌胰島素 → 血糖下降回到正常。之後的關卡，要換你來派激素！' : c.final ? '進食後上升、胰島素讓它下降、太久沒吃會下降、運動或緊急時腎上腺素讓它上升。' : okAll ? '你在對的時機派出了對的激素。' : bad > 1 ? `${wrongHTML ? '' : `有 ${bad} 次派錯激素。`}記得：血糖高用胰島素，血糖低用升糖素，運動和緊急時是腎上腺素。` : '血糖離開綠色區間太久了，下次早一點派激素。'}</p>
     <button class="btn go">繼續</button>`;
+  await waitClick('.go'); closeOv();
+}
+
+/* 身體防衛隊：一張狀況卡，選是第幾道防線 */
+async function miniDefense() {
+  const LINES = [['第一道防線', '皮膚、黏膜、分泌物'], ['第二道防線', '白血球吞噬、發炎'], ['第三道防線', '特殊白血球、抗體']];
+  const items = D.DEFENSE_ITEMS.slice().sort(() => Math.random() - .5);
+  let good = 0;
+  for (let k = 0; k < items.length; k++) {
+    const it = items[k];
+    openOv(`<p class="kicker">${esc(D.TAGS.immune)}・身體防衛隊 ${k + 1}／${items.length}</p><h2 class="q">這時候，是哪一道防線在保護你？</h2>
+      <div class="dfcard"><span class="dfe" aria-hidden="true">${it.e}</span><p>${esc(it.t)}</p></div>
+      <div class="dflines">${LINES.map((l, i) => `<button class="dfl l${i + 1}" data-i="${i}"><b>${l[0]}</b><small>${l[1]}</small></button>`).join('')}</div>
+      <div class="fb" hidden></div>`, 'mini');
+    const i = await new Promise(r => card.querySelectorAll('.dfl').forEach(b => b.addEventListener('click', () => r(+b.dataset.i), { once: true })));
+    const ok = i === it.a; if (ok) good++; else miss();
+    card.querySelectorAll('.dfl').forEach(b => { b.disabled = true; const j = +b.dataset.i; if (j === it.a) b.classList.add('right'); else if (j === i) b.classList.add('wrong'); });
+    const fb = $('.fb', card); fb.hidden = false; fb.className = 'fb pop ' + (ok ? 'ok' : 'no');
+    fb.innerHTML = `<strong>${ok ? '答對了！' : `答案是${LINES[it.a][0]}`}</strong><p>${esc(it.why)}</p><button class="btn go2">${k < items.length - 1 ? '下一張' : '看結果'}</button>`;
+    await waitClick('.go2');
+  }
+  record('immune', good >= items.length - 1);
+  openOv(`<p class="kicker">${esc(D.TAGS.immune)}・身體防衛隊</p><h2 class="q">答對 ${good}／${items.length} 張</h2>
+    <div class="dfsum">${LINES.map((l, i) => `<div class="dfl l${i + 1}"><b>${l[0]}</b><small>${l[1]}</small></div>`).join('')}</div>
+    <p>病原體要先闖過皮膚和黏膜，再遇到白血球，最後還有專門對付它的抗體。</p><button class="btn go">繼續</button>`, 'mini');
   await waitClick('.go'); closeOv();
 }
 
@@ -2217,6 +2612,7 @@ async function talk(n) {
   if (busy) return;
   const key = stage().id + ':' + n.id;
   if (S.done[key]) return say(fill(n.name), n.life ? '這裡已經做過選擇了。' : '謝謝你！我們之前已經聊過了。');
+  if (n.wait && ![].concat(n.wait).every(w => S.done[stage().id + ':' + w])) return say(fill(n.name), fill(n.waitMsg || '等一下再來找我吧。'));
   extraInit();
   if (S.hp <= 0 && hasQ(n.ev)) {
     if (foodLeft().length && !stage().noWalk) return say('', `${S.name}的肚子咕嚕咕嚕叫，沒有力氣挑戰了……在這一站四處走走，說不定會找到食物！`);
@@ -2234,7 +2630,7 @@ async function talk(n) {
       else if (s.t === 'life') await life(s);
       else if (s.t === 'skill') await learnSkills(s.ids, s.title, s.why);
       else if (s.t === 'card') await getCard(s.id);
-      else if (s.t === 'mini') await ({ homeo: miniHomeo, dash: miniDash, thermo: miniThermo, adjust: miniAdjust, nsys: miniNsys, classify: miniClassify, urinary: miniUrinary, bio: miniBio, breath: miniBreath, drive: miniDrive, water: miniWater, ruler: miniRuler, sort: miniSort, table: miniTable, sugar: miniSugar, gland: miniGland, predict: miniPredict, gh: miniGH, after: miniAfter }[s.kind])(s);
+      else if (s.t === 'mini') await ({ homeo: miniHomeo, dash: miniDash, thermo: miniThermo, adjust: miniAdjust, nsys: miniNsys, classify: miniClassify, urinary: miniUrinary, bio: miniBio, defense: miniDefense, breath: miniBreath, drive: miniDrive, water: miniWater, swim: miniSwim, ruler: miniRuler, sort: miniSort, table: miniTable, sugar: miniSugar, gland: miniGland, predict: miniPredict, gh: miniGH, after: miniAfter }[s.kind])(s);
     }
     curRef = null;
     S.done[key] = true;
@@ -2263,11 +2659,12 @@ async function showHelp() {
   await new Promise(done => {
     const paint = () => {
       const p = HELP[pg], last = pg === HELP.length - 1;
-      openOv(`<p class="kicker">遊戲說明 ${pg + 1}／${HELP.length}</p><h2 class="q">${p.t}</h2>
+      openOv(`${last ? '' : '<button class="hskip" id="hskip">跳過說明 ✕</button>'}<p class="kicker">遊戲說明 ${pg + 1}／${HELP.length}</p><h2 class="q">${p.t}</h2>
         <div class="help">${p.body ? p.body() : `<img class="himg" src="img/${p.img}" alt=""><ul class="hli">${p.li.map(x => `<li>${x}</li>`).join('')}</ul>`}</div>
         <div class="hdots">${HELP.map((_, i) => `<i class="${i === pg ? 'on' : ''}"></i>`).join('')}</div>
         <div class="row hnav"><button class="btn ghost" id="hprev"${pg ? '' : ' hidden'}>上一頁</button><button class="btn go" id="hnext">${last ? '開始冒險！' : '下一頁'}</button></div>`, 'mini wide help-win');
       $('#hprev', card).onclick = () => { pg--; paint(); };
+      if (!last) $('#hskip', card).onclick = () => { closeOv(); done(); };
       $('#hnext', card).onclick = () => { if (last) { closeOv(); done(); } else { pg++; paint(); } };
     };
     paint();
@@ -2297,7 +2694,7 @@ async function nextStageRun() {
   S.stage++; S.pos = null; save();
   const b = stage(), h1 = heightAt(b.age);
   const ph0 = SPRITES.phase(a.age), ph1 = SPRITES.phase(b.age);
-  openOv(`<p class="kicker">成長紀錄</p><h2 class="q">${esc(S.name)}從 ${a.age} 歲長到 ${b.age} 歲</h2>
+  openOv(`<p class="kicker">成長紀錄</p><h2 class="q">${a.age === b.age ? `${esc(S.name)}還是 ${b.age} 歲，下一站：${esc(b.title)}` : `${esc(S.name)}從 ${a.age} 歲長到 ${b.age} 歲`}</h2>
     <div class="grow"><canvas id="gcv" width="220" height="200"></canvas><div class="gnum"><span>${h0}</span><b>→</b><strong>${h1}</strong><small>cm</small></div></div>
     <p class="evolve" id="evo" hidden>長大了！從${SPRITES.PH_NAME[ph0]}變成${SPRITES.PH_NAME[ph1]}</p>
     ${statsHTML()}<button class="btn go">繼續</button>`, 'intro');
@@ -2553,5 +2950,5 @@ requestAnimationFrame(draw);
   });
 }
 
-window.__game = { hud: () => hud(), drv: () => window.__drv, foods: () => foodSpots(), chances: () => chanceSpots(), chance: () => triggerChance(chanceSpots()[0] || { k: 'x' }), wb: () => openWrongBook(), eat: () => eatFood(foodLeft()[0]), order: s => orderCards(s), chart: id => chartSVG(D.CHARTS[id]), mini: (k, s) => ({ homeo: miniHomeo, dash: miniDash, thermo: miniThermo, adjust: miniAdjust, nsys: miniNsys, classify: miniClassify, urinary: miniUrinary, bio: miniBio, breath: miniBreath, drive: miniDrive, table: miniTable, water: miniWater, sugar: miniSugar, gland: miniGland, predict: miniPredict, gh: miniGH, after: miniAfter, sort: miniSort })[k](s || {}), get S() { return S; }, talk: id => talk(stage().npcs.find(n => n.id === id)), goTo, nextStage };
+window.__game = { hud: () => hud(), drv: () => window.__drv, foods: () => foodSpots(), chances: () => chanceSpots(), chance: () => triggerChance(chanceSpots()[0] || { k: 'x' }), wb: () => openWrongBook(), eat: () => eatFood(foodLeft()[0]), order: s => orderCards(s), chart: id => chartSVG(D.CHARTS[id]), mini: (k, s) => ({ homeo: miniHomeo, dash: miniDash, thermo: miniThermo, adjust: miniAdjust, nsys: miniNsys, classify: miniClassify, urinary: miniUrinary, bio: miniBio, defense: miniDefense, breath: miniBreath, drive: miniDrive, table: miniTable, water: miniWater, swim: miniSwim, sugar: miniSugar, gland: miniGland, predict: miniPredict, gh: miniGH, after: miniAfter, sort: miniSort })[k](s || {}), get S() { return S; }, talk: id => talk(stage().npcs.find(n => n.id === id)), goTo, nextStage };
 }
