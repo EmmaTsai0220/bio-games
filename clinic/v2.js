@@ -14,7 +14,7 @@ window.V2 = {
   payTime: 3,              // 服務台繳費要幾秒           // 藥師給一個人藥要幾秒           // 治療幾秒
   fee: 300, precisionTip: 100, treatTip: 100, testCost: 50, quizBonus: 50,
   startMoney: 500,
-  hints: 2,                // 前幾位病人有提示
+  hints: 0,                // 前幾位病人有答案提示（Emma：不要給答案提示）
 
   depts: { neuro: "神經科", endo: "內分泌科" },
 

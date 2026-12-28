@@ -346,7 +346,7 @@
     if (S.seen.indexOf(pick.id) < 0) S.seen.push(pick.id);
     G.today.push(pick.id);
     var c = resolve(pick.id);
-    var p = { id: ++PID, c: c, st: "door", pat: pick.ret ? 70 : 100, ret: pick.ret, hint: S.hints > 0, tests: [], wasted: 0, cureTries: 0, dept: null, at: "door" };
+    var p = { id: ++PID, c: c, st: "door", pat: pick.ret ? 70 : 100, ret: pick.ret, hint: V.hints > 0 && S.hints > 0, tests: [], wasted: 0, cureTries: 0, dept: null, at: "door" };
     if (S.hints > 0) S.hints--;
     var d = P(ST.door.u + 0.08, ST.door.v + 0.04);
     p.x = d.x; p.y = d.y;
@@ -672,7 +672,14 @@
     var bw = bar.parentNode;
     var tm = p.st === "treating" || p.st === "dispensing" || p.st === "registering" || p.st === "paying";
     bw.classList.toggle("clock", tm);
-    if (tm) { bw.style.setProperty("--p", (100 * (1 - p.treatLeft / p.treatTotal)).toFixed(1) + "%"); bar.className = "treat"; }
+    if (tm) {
+      // 時鐘用 SVG 畫（舊版 iPad 的 Safari 也看得到）：白底方框裡，藍色扇形慢慢補成一個完整的圓
+      var pie = bw.querySelector("svg.pie");
+      if (!pie) { bw.insertAdjacentHTML("beforeend", '<svg class="pie" viewBox="0 0 40 40" width="40" height="40"><circle cx="20" cy="20" r="18" fill="#e3ecef"/><circle class="arc" cx="20" cy="20" r="9" fill="none" stroke="#4b9be0" stroke-width="18" transform="rotate(-90 20 20)" stroke-dasharray="0 56.55"/></svg>'); pie = bw.querySelector("svg.pie"); }
+      var f = Math.max(0, Math.min(1, 1 - p.treatLeft / p.treatTotal)), L = 56.55;
+      pie.querySelector(".arc").setAttribute("stroke-dasharray", (f * L).toFixed(2) + " " + L);
+      bar.className = "treat";
+    }
     else { bar.style.width = p.pat + "%"; bar.className = p.pat < 30 ? "low" : p.pat < 60 ? "mid" : ""; }
     var todo = !!NEXT[p.st] && !p.walking, t = todo ? targetOf(p) : null;
     var ik = MARK[p.st] || (t && IC[t]) || "";
