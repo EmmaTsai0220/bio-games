@@ -375,3 +375,12 @@ img.ic { width: 1.35em; height: 1.35em; vertical-align: -0.3em; object-fit: cont
 .pt .bar.clock svg.pie { display: block; position: absolute; left: 7px; top: 7px; width: 40px; height: 40px; }
 /* 頭上的圖示往上移，不要擋住耐心條 */
 .pt .mark { top: -86px; }
+
+/* 耐心條、時鐘、頭上圖示：一起放在 .top 裡，貼著人物圖的頭頂往上排 */
+#stage .pt .top { position: absolute; left: 0; right: 0; height: 0; bottom: 118px; }
+#stage .pt .top .bar { top: auto; bottom: 0; }
+#stage .pt .top .bar.clock { top: auto; bottom: 0; left: 50%; right: auto; width: 54px; height: 54px; margin-left: -27px; border: 0; transform: none; }
+#stage .pt .top .mark { top: auto; bottom: 20px; }
+#stage.small .pt .top .mark { bottom: 24px; }
+#stage.small .pt .top .bar.clock { transform: scale(1.4); transform-origin: 50% 100%; }
+#stage .pt .top { z-index: 3; }

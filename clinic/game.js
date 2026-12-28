@@ -65,7 +65,7 @@
     { basic: true, sprite: "height_scale", u: 0.36, v: 0.10, w: 60 }
   ];
   // 醫院口碑等級
-  var REP_LV = [0, 30, 80, 150, 250, 400];
+  var REP_LV = [0, 30, 80, 140, 210, 290, 380];   // 口碑到這些分數就升級（診斷正確 +10）
   function repLv() { var l = 0; REP_LV.forEach(function (x) { if ((S.rep || 0) >= x) l++; }); return l; }
 
   /* ---------- 畫面骨架 ---------- */
@@ -195,7 +195,7 @@
 
     function addTag(k, x, y, extra) {
       var s = ST[k], tg = document.createElement("div");
-      tg.className = "stag" + (extra ? " " + extra : ""); tg.innerHTML = "<i>" + stIcon(k) + "</i>" + s.label + (s.plot && !built(k) ? "<em>第 " + V.unlocks.filter(function (u) { return plotOf(u[1]) === k; })[0][0] + " 天開放</em>" : "");
+      tg.className = "stag" + (extra ? " " + extra : ""); tg.innerHTML = "<i>" + stIcon(k) + "</i>" + s.label + (s.plot && !built(k) ? "<em>Lv" + V.unlocks.filter(function (u) { return plotOf(u[1]) === k; })[0][0] + " 開放</em>" : "");
       tg.style.left = x + "px"; tg.style.top = y + "px";
       tg.addEventListener("click", function (e) { e.stopPropagation(); tapStation(k); });
       stage.appendChild(tg); s.tag = tg;
@@ -352,9 +352,13 @@
     p.x = d.x; p.y = d.y;
     p.el = document.createElement("div");
     p.el.className = "pt" + (c.v.carer ? " " + c.v.carer[1] : "");
-    p.el.innerHTML = '<div class="shadow"></div><div class="bar"><i></i></div><div class="mark"></div><img src="' + img(c.v.carer ? c.v.carer[1] : c.v.sprite) + '" alt=""><div class="name">' + esc(c.v.carer ? c.v.carer[0] : c.who.split("，")[0]) + (pick.ret ? "（回診）" : "") + "</div>";
+    p.el.innerHTML = '<div class="shadow"></div><div class="top"><div class="bar"><i></i></div><div class="mark"></div></div><img src="' + img(c.v.carer ? c.v.carer[1] : c.v.sprite) + '" alt=""><div class="name">' + esc(c.v.carer ? c.v.carer[0] : c.who.split("，")[0]) + (pick.ret ? "（回診）" : "") + "</div>";
     p.el.addEventListener("click", function (e) { e.stopPropagation(); tapPatient(p); });
     stage.appendChild(p.el);
+    // 耐心條和時鐘放在人物圖的頭頂上方（每張圖高度不同，推床、輪椅更高）
+    (function (el) { var im = el.querySelector("img"), tp = el.querySelector(".top");
+      var fit = function () { if (im.offsetHeight) tp.style.bottom = (im.offsetHeight + 6) + "px"; };
+      if (im.complete) fit(); im.addEventListener("load", fit); })(p.el);
     place(p);
     G.patients.push(p);
     G.nextAt = Infinity;   // 下一位等這位病人看完診（送去治療、繳費或離開）才來
@@ -438,6 +442,8 @@
       return P(0.66 + (i % 3) * 0.06, 0.68 + Math.floor(i / 3) * 0.07);
     }
     if (key === "lab_neuroLab") { sp = ST.neuroLab.spot; key = "neuroLab"; }
+    if (key === "reception") return P(sp[0] - others * 0.07, sp[1] + others * 0.07);   // 沿著櫃台並排，不要前後疊在一起
+    if (key === "pharmacy") return P(sp[0] + others * 0.06, sp[1] - others * 0.06);
     return P(sp[0] + others * 0.04, sp[1] + others * 0.05);
   }
 
@@ -613,7 +619,8 @@
     G.log.push({ id: p.c.id, who: p.c.who, how: how, c: p.c });
     var lv0 = repLv(); S.rep = Math.max(0, (S.rep || 0) + { ok: 10, wrong: 3, left: -5 }[how]); G.rep = (G.rep || 0) + { ok: 10, wrong: 3, left: -5 }[how];
     if (repLv() > lv0) { var un = Object.keys(ST).filter(function (k) { return ST[k].plot && ST[k].plot.lv === repLv(); }).map(function (k) { return ST[k].label; });
-      setTimeout(function () { banner("⭐ 診所升到 Lv" + repLv() + "！", "口碑越來越好，病人更信任你了"); }, 600); }
+      var got = lvUnlocks(); if (got.length) drawRoom();
+      setTimeout(function () { banner("⭐ 診所升到 Lv" + repLv() + "！", got.length ? "🎁 開放新的檢查：" + got.join("、") : "口碑越來越好，病人更信任你了"); }, 600); }
     S.book[p.c.id] = { ok: how === "ok", day: S.day };
     if (how === "ok") S.okTotal = (S.okTotal || 0) + 1;
     if (how === "wrong" && S.returns.indexOf(p.c.id) < 0) S.returns.push(p.c.id);
@@ -632,8 +639,8 @@
   function tick(now) {
     if (!G) return;
     var dt = Math.min(0.25, (now - (last || now)) / 1000); last = now;
-    if (!G.modal && !G.paused) {
-      dirStep(dt);
+    if (!G.paused) {   // 學生在看診、回答問題時，時間和耐心照樣在走（只有看玩法、排行榜時暫停）
+      if (!G.modal) dirStep(dt);
       G.t += dt;
       if (!G.closing && G.t >= V.dayLength) { G.closing = true; banner("🌙 今天的門診結束！", "不再有新病人，把還在診所裡的病人看完"); setTip(""); }
       if (!G.closing && G.t >= G.nextAt) spawn();
@@ -641,7 +648,7 @@
       G.patients.slice().forEach(function (p) {
         if (!p.walking && IDLE[p.st]) {
           p.pat -= drain * dt;
-          if (p.pat <= 0) { p.pat = 0; leave(p, "left"); return; }
+          if (p.pat <= 0) { p.pat = 0; if (!G.modal) { leave(p, "left"); return; } }   // 視窗開著時先不讓病人離開，關掉後才走
         }
         if (p.st === "treating") {
           p.treatLeft -= dt;
@@ -793,7 +800,7 @@
       b.onclick = function () {
         var d = b.getAttribute("data-d");
         if (d !== p.c.v.dept) { mistake(p); b.classList.add("no"); b.disabled = true; shake(b); $("#fb", m).innerHTML = '<div class="bad">🤔 病人說：「醫生，我覺得不太像' + V.depts[d] + '的問題耶⋯⋯」（耐心 −' + V.mistakeCost + "）</div>"; if (p.pat <= 0) { closeModal(); leave(p, "left"); } return; }
-        p.dept = d; p.st = "needTest"; closeModal(); cheer(p); toWaiting(p); toast((d === "neuro" ? "🧠 " : "🧪 ") + pname(p) + " 掛好" + V.depts[d] + "了！接著帶去 " + ST[targetOf(p)].icon + " " + ST[targetOf(p)].label);
+        p.dept = d; p.st = "needTest"; closeModal(); toWaiting(p); toast((d === "neuro" ? "🧠 " : "🧪 ") + pname(p) + " 掛好" + V.depts[d] + "了！接著帶去 " + ST[targetOf(p)].icon + " " + ST[targetOf(p)].label);
       };
     });
   }
@@ -802,6 +809,7 @@
   function resultOf(p, t) {
     var r = (p.c.v.results || {})[t];
     if (!r && p.c.v.tests.indexOf(t) >= 0) r = p.c.check;
+    if (!r && p.c.v.coma && /^(sense|memory|ruler|breath)$/.test(t)) r = { type: "text", title: V.tests[t].name, say: "病人昏迷，叫不醒，沒辦法回答問題、做動作，也沒辦法吹氣，這項檢查無法進行。" };
     if (!r) r = V.normal[t];   // 沒有特別設定：顯示正常的結果
     if (!r) return null;
     var map = p.c.sideMap || {}, age = +((String(p.c.who).match(/(\d+) 歲/) || [])[1] || 30);
@@ -853,7 +861,7 @@
     }
     bind();
     if (p.tests.length) { $("#ok", m).disabled = false; }
-    $("#ok", m).onclick = function () { p.st = "needDx"; closeModal(); cheer(p); toWaiting(p); toast("📋 檢查做完了！帶 " + pname(p) + " 回 🩺 診間下診斷"); };
+    $("#ok", m).onclick = function () { p.st = "needDx"; closeModal(); toWaiting(p); toast("📋 檢查做完了！帶 " + pname(p) + " 回 🩺 診間下診斷"); };
   }
 
   // 3. 診斷：檢查紀錄寫成文字或小表格
@@ -895,7 +903,7 @@
         p.result = "wrong"; mistake(p); p.st = "needPay"; hurry(p);
         modal('<div class="verdict bad"><div class="big">😵 診斷錯了⋯⋯</div><p class="key">💡 提示：' + esc(p.c.hint || "") + '</p><p>病人先去繳費（只付一半），<b>明天會再來回診</b>，到時候再挑戰一次！</p><div class="row end"><button class="primary" id="ok2">知道了</button></div></div>'); shake($("#modal .sheet"));
       }
-      $("#ok2").onclick = function () { closeModal(); if (p.result === "ok" && p.c.v.leave) { pay(p); return; } if (p.pat <= 0) leave(p, "left"); else { if (p.result === "ok") cheer(p); toWaiting(p); } };
+      $("#ok2").onclick = function () { closeModal(); if (p.result === "ok" && p.c.v.leave) { pay(p); return; } if (p.pat <= 0) leave(p, "left"); else { toWaiting(p); } };
     };
   }
 
@@ -917,10 +925,10 @@
 
   /* ---------- 一天的開始與結束 ---------- */
   // 檢查項目依天數免費開放
-  function dayUnlocks() {
+  function lvUnlocks() {   // 依診所等級開放新的檢查（以前是依天數）
     var got = [];
     V.unlocks.forEach(function (u) {
-      if (S.day >= u[0] && !S.owned[u[1]]) {
+      if (repLv() >= u[0] && !S.owned[u[1]]) {
         S.owned[u[1]] = true; var k = plotOf(u[1]);
         if (k && !S.rooms[k]) { S.rooms[k] = true; got.push(ST[k].label); }
         got.push(V.tests[u[1]].name);
@@ -932,8 +940,8 @@
   function startDay() {
     closeModal();
     G = { t: 0, nextAt: 1.5, patients: [], today: [], log: [], income: 0, spent: 0, modal: false, closing: false };
-    var got = dayUnlocks();
-    drawRoom(); hud(); setTip(""); banner("☀️ DAY " + S.day, got.length ? "🎁 今天開放新檢查：" + got.join("、") : "開始看診！病人陸續上門");
+    var got = lvUnlocks();
+    drawRoom(); hud(); setTip(""); banner("☀️ DAY " + S.day, got.length ? "🎁 新開放的檢查：" + got.join("、") : "開始看診！病人陸續上門");
     last = 0; requestAnimationFrame(tick);
   }
   // 排行榜：比累計診斷正確的病人數，同分比病歷本收集到（診斷正確過）的病例數
@@ -982,7 +990,7 @@
           if (!S.owned[t]) return;
           var x = V.tests[t], day = V.unlocks.filter(function (u) { return u[1] === t; })[0][0];
           var ids = Object.keys(V.cases).filter(function (id) { return V.cases[id].need === t; });
-          add(x.name, "多 " + ids.length + " 位新病人", 0, S.owned[t], null, false, EXTRA.filter(function (e) { return e.test === t; })[0].sprite, S.owned[t] ? null : "📅 第 " + day + " 天開放");
+          add(x.name, "多 " + ids.length + " 位新病人", 0, S.owned[t], null, false, EXTRA.filter(function (e) { return e.test === t; })[0].sprite, S.owned[t] ? null : "⭐ Lv" + day + " 開放");
         });
       });
     }
@@ -1057,7 +1065,7 @@
     var steps = [["reception", "1 掛號", "點病人，再點<b>服務台</b>"], ["consult", "2 問診", "到<b>診間</b>聽症狀，選神經科或內分泌科"], ["neuro_exam", "3 檢查", "到<b>檢查室</b>挑有用的檢查"],
       ["doctor", "4 診斷", "回<b>診間</b>找出哪裡出問題"], ["rest_bed", "5 治療", "送去<b>治療室</b>休息恢復"], ["pharmacy", "6 領藥繳費", "<b>藥局</b>拿藥，再回<b>服務台</b>繳費"]];
     return '<h2 class="ttl">🎮 怎麼玩</h2><div class="steps">' + steps.map(function (x) { return '<div class="step"><img src="' + img(x[0]) + '" alt=""><b>' + x[1] + "</b><small>" + x[2] + "</small></div>"; }).join("") + "</div>" +
-      '<div class="rules"><div>👨‍⚕️ <b>你是院長</b>：點病人，院長會走過去；再點要去的地方，院長就帶病人過去。</div><div>🏥 <b>點科室</b>可以升級、加床、蓋新科室；繳費的💰金幣要點一下才會收進來。</div><div><span class="pbar"><i></i></span><b>耐心條</b>：病人<b>等你</b>或你<b>做錯</b>時會變短，每完成一步會回復一些。</div><div><span class="bub">' + icon("bell") + '</span><b>頭上泡泡</b>：告訴你病人下一站要去哪；出現 ' + icon("alert") + ' 代表病人在等你看診，快點他！</div></div>';
+      '<div class="rules"><div>👨‍⚕️ <b>你是院長</b>：點病人，院長會走過去；再點要去的地方，院長就帶病人過去。</div><div>🏥 <b>點科室</b>可以升級、加床、蓋新科室；繳費的💰金幣要點一下才會收進來。</div><div><span class="pbar"><i></i></span><b>耐心條</b>：病人<b>等你</b>或你<b>做錯</b>時會變短，每走到一個站點會回復一些。</div><div><span class="bub">' + icon("bell") + '</span><b>頭上泡泡</b>：告訴你病人下一站要去哪；出現 ' + icon("alert") + ' 代表病人在等你看診，快點他！</div></div>';
   }
   function home() {
     var started = S.day > 1 || S.served;

@@ -6,7 +6,7 @@ window.V2 = {
   arriveStep: 3,           // 每過一天少幾秒
   maxInClinic: 5,          // 診所裡最多同時幾位病人
   patienceTime: 120,       // 耐心從滿到空要幾秒（一直等的情況）
-  stepBonus: 20,           // 每完成一步，耐心回復多少
+  stepBonus: 10,           // 每走到一個站點，耐心回復多少
   mistakeCost: 25,         // 做錯扣多少耐心（滿分 100）
   treatTime: 40,
   pharmTime: 15,
@@ -40,7 +40,7 @@ window.V2 = {
   normal: {
     pupil:   { type: "pupil", patient: "normal", title: "瞳孔照光檢查", say: "照光時瞳孔正常縮小：腦幹的反射正常。" },
     ruler:   { type: "table", title: "反應測驗（接尺）", head: ["項目", "病人", "一般人"], rows: [["接住尺的平均位置", "約 15 公分", "約 15 公分", true]], say: "反應時間正常。" },
-    breath:  { type: "table", title: "酒測（呼氣酒精濃度）", head: ["項目", "病人", "說明"], rows: [["呼氣酒精濃度", "0.00 mg/L", "沒有喝酒", true]], say: "沒有喝酒。" },
+    breath:  { type: "table", title: "酒測（呼氣酒精濃度）", head: ["項目", "病人", "一般人"], rows: [["呼氣酒精濃度", "0.00 mg/L", "0.00 mg/L", true]], say: "沒有喝酒。" },
     sense:   { type: "table", title: "感覺與動作測試", head: ["檢查項目", "病人", "一般人"],
       rows: [["手腳被輕碰、被針刺", "感覺得到、會痛", "感覺得到、會痛", true], ["手腳的力氣", "正常", "正常", true], ["走直線", "走得很穩", "走得很穩", true], ["閉眼用手指碰鼻子", "對得準", "對得準", true]],
       say: "感覺、力氣、平衡和協調都正常。" },
@@ -61,7 +61,7 @@ window.V2 = {
     endo: [["pituitary", "腦垂腺"], ["thyroid", "甲狀腺"], ["parathyroid", "副甲狀腺"], ["adrenal", "腎上腺"], ["islet", "胰島"], ["gonad", "性腺"]]
   },
   hormoneOf: { pituitary: "生長激素", thyroid: "甲狀腺素", parathyroid: "副甲狀腺素", adrenal: "腎上腺素", islet: "胰島素", gonad: "性激素" },
-  unlocks: [[2, "scan"], [3, "xray"], [4, "hormone"], [5, "calcium"], [6, "heart"], [7, "puberty"]],   // 第幾天免費開放哪一項檢查
+  unlocks: [[2, "scan"], [3, "xray"], [4, "hormone"], [5, "calcium"], [6, "heart"], [7, "puberty"]],   // 診所升到第幾級時免費開放哪一項檢查
   levels: [["more", "分泌過多"], ["less", "分泌過少"], ["temp", "一時增加（正常反應）"], ["inject", "注射的激素相對過多"]],
 
   treatRooms: { rehab: "復健室", rest: "休息觀察室", icu: "加護病房", care: "照護病房", endo: "內分泌病床" },
@@ -69,7 +69,7 @@ window.V2 = {
 
   /* 每位病人：科別、要哪台儀器才會來、有用的檢查、答案、治療、人物圖 */
   cases: {
-    N1: { dept: "neuro", tests: ["pupil", "scan"], organ: "brainstem",
+    N1: { dept: "neuro", coma: true, tests: ["pupil", "scan"], organ: "brainstem",
       results: { pupil: { type: "pupil", patient: "slow", title: "瞳孔照光與生命徵象",
           extra: { head: ["項目", "阿翔", "一般人"], rows: [["瞳孔照光", "反應很慢", "馬上縮小", false], ["呼吸", "不規則，每分鐘 8～30 次忽快忽慢", "每分鐘 12～20 次、規律", false], ["心跳", "忽快忽慢", "每分鐘 60～100 次、規律", false], ["叫他、碰他", "沒有反應", "會回應", false]] },
           quiz: { q: "用手電筒照病人的眼睛，瞳孔的變化是？", options: ["正常縮小", "反應很慢、幾乎不縮小", "變得更大"], answer: 1,
@@ -86,21 +86,21 @@ window.V2 = {
           say: "記憶和定向力（知道時間、地點）明顯變差。" }, scan: { type: "scan", spot: "shrink", title: "腦部掃描", say: "大腦明顯萎縮，和同年齡的人相比變小很多。" } },
       note: "阿茲海默症會越來越嚴重，需要長期照顧。" },
     N4: { dept: "neuro", tests: ["breath", "ruler", "sense"], organ: ["cerebellum", "cerebrum"], room: "rest", sprite: "adult_man",
-      results: { breath: { type: "table", say: "呼氣酒精濃度 0.65 mg/L，遠超過酒駕標準", title: "酒測（呼氣酒精濃度）", head: ["項目", "張先生", "說明"],
-        rows: [["呼氣酒精濃度", "0.65 mg/L", "超過酒駕標準 0.15 mg/L 很多", false], ["意識和反應", "反應變慢、說話含糊", "大腦受酒精影響", false], ["走路", "歪歪斜斜", "平衡、協調變差", false]] },
+      results: { breath: { type: "table", say: "呼氣酒精濃度 0.65 mg/L，遠超過酒駕標準", title: "酒測（呼氣酒精濃度）", head: ["項目", "張先生", "一般人"],
+        rows: [["呼氣酒精濃度", "0.65 mg/L", "0.00 mg/L（酒駕標準是 0.15）", false], ["意識和反應", "反應變慢、說話含糊", "反應正常、說話清楚", false], ["走路", "歪歪斜斜", "走得很穩", false]] },
         sense: { type: "table", title: "感覺與動作測試", head: ["項目", "張先生", "一般人"], rows: [["手腳被輕碰、被針刺", "感覺得到、會痛", "感覺得到、會痛", true], ["手腳的力氣", "正常", "正常", true], ["走直線", "歪歪斜斜，走不成直線", "走得很穩", false], ["閉眼用手指碰鼻子", "對不準，碰到臉頰", "對得準", false]], say: "感覺和力氣正常，但平衡和協調變差。" } },
       note: "酒精會影響整個腦：大腦讓判斷和反應變慢，小腦讓走路不穩；喝太多還會抑制腦幹，危及生命。休息等酒精代謝掉就會慢慢恢復。" },
     N5: { dept: "neuro", need: "scan", tests: ["scan", "sense"], organ: "cerebrum", room: "rehab", sprite: "adult_woman",
       results: { sense: { type: "table", title: "感覺與動作測試", head: ["項目", "黃阿姨", "一般人"], rows: [["手腳的力氣", "正常", "正常", true], ["手腳被輕碰", "感覺得到", "感覺得到", true], ["聽懂指令（舉起右手）", "做得到", "做得到", true], ["說出完整的句子", "說不出來，斷斷續續", "說得出來", false]], say: "手腳和感覺都正常，聽得懂，只有說不出話。" }, scan: { type: "scan", spot: "lang", title: "腦部掃描", say: "左側大腦靠前方、負責說話的區域有一塊受損。" } },
       note: "中風要先急救治療，穩定後大腦的語言區受損要靠語言治療慢慢練習說話。" },
-    N6: { dept: "neuro", tests: ["pupil", "scan"], organ: "cerebrum", room: "care", sprite: "adult_man", carer: ["小凱", "stretcher"],
-      results: { pupil: { type: "table", title: "瞳孔照光與生命徵象", head: ["項目", "小凱", "說明"],
-        rows: [["瞳孔照光", "會縮小", "腦幹的反射還在", true], ["自己呼吸", "可以", "腦幹還有功能", true], ["叫他、碰他", "沒有反應", "沒有意識", false]] },
+    N6: { dept: "neuro", coma: true, tests: ["pupil", "scan"], organ: "cerebrum", room: "care", sprite: "adult_man", carer: ["小凱", "stretcher"],
+      results: { pupil: { type: "table", title: "瞳孔照光與生命徵象", head: ["項目", "小凱", "一般人"],
+        rows: [["瞳孔照光", "會縮小", "會縮小", true], ["自己呼吸", "可以，不用呼吸器", "可以", true], ["叫他、碰他", "沒有反應", "會回應", false]] },
         scan: { type: "scan", spot: "shrink", title: "腦部掃描", say: "大腦大範圍受損、萎縮；腦幹的外觀還算完整。" } },
       note: "大腦受損、腦幹還在，需要長期照顧。" },
-    N7: { dept: "neuro", tests: ["pupil"], organ: "brainstem", room: null, leave: true,
+    N7: { dept: "neuro", coma: true, tests: ["pupil"], organ: "brainstem", room: null, leave: true,
       results: { pupil: { type: "pupil", patient: "none", title: "瞳孔照光與腦幹功能測試",
-          extra: { head: ["項目", "阿德", "說明"], rows: [["瞳孔照光", "完全沒有反應", "腦幹的反射消失", false], ["拿掉呼吸器測試", "完全沒有自己呼吸", "腦幹的呼吸中樞沒有功能", false], ["叫他、用力捏手", "完全沒有反應", "沒有意識", false]] },
+          extra: { head: ["項目", "阿德", "一般人"], rows: [["瞳孔照光", "完全沒有反應", "馬上縮小", false], ["拿掉呼吸器測試", "完全沒有自己呼吸", "會自己呼吸", false], ["叫他、用力捏手", "完全沒有反應", "會回應", false]] },
           quiz: { q: "用手電筒照病人的眼睛，瞳孔的變化是？", options: ["正常縮小", "完全沒有反應", "變得更小又放大"], answer: 1,
             explain: "瞳孔照光反射的中樞在腦幹。完全沒有反應、拿掉呼吸器也不會自己呼吸，表示腦幹失去功能。真正判定腦死還要由專科醫師依法規做好幾項測試。" } } }, sprite: "adult_man", carer: ["阿德", "stretcher"],
       note: "腦幹失去功能，醫師會向家屬說明病情，家屬陪他回到病房，不用領藥。" },
