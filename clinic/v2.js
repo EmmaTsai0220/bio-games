@@ -18,7 +18,7 @@ window.V2 = {
 
   depts: { neuro: "神經科", endo: "內分泌科" },
 
-  rooms: { neuroLab: "神經檢查室", bloodLab: "抽血評估室" },
+  rooms: { neuroLab: "神經檢查室", bloodLab: "抽血檢驗室" },
   tests: {
     pupil:   { name: "瞳孔照光", room: "neuroLab", basic: true },
     ruler:   { name: "反應測驗（接尺）", room: "neuroLab", basic: true },
@@ -140,7 +140,7 @@ window.V2 = {
   /* 商店 */
   nurses: {
     rec: { name: "櫃台護理師", price: 1500, sprite: "nurse_reception", say: "在服務台幫忙掛號、收費：領完藥的病人會自己去繳費，還會幫你收金幣" },
-    guide: { name: "帶位護理師", price: 1500, sprite: "nurse_guide", say: "陪病人走：進門→服務台、服務台→診間、檢查完→診間、治療完→藥局（要去哪個檢查室、治療室還是要你判斷）" },
+    guide: { name: "帶位護理師", price: 1500, sprite: "nurse_guide", say: "陪病人走：進門→服務台、服務台→診間、檢查完→診間、治療完→藥局（要去哪間檢查室或治療室，還是由你判斷）" },
     pharm: { name: "藥師", price: 1000, sprite: "nurse_cashier", say: "在藥局自動給藥，每人約 15 秒，病人會排隊" }
   },
   chairs: [{ name: "普通候診椅", price: 800, sprite: "chair_basic" }, { name: "軟墊椅", price: 1500, sprite: "chair_cushion" }, { name: "按摩椅", price: 3000, sprite: "chair_massage" }],
