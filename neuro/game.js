@@ -297,6 +297,207 @@ R.challenge = (box, s, ctx) => {
   ask();
 };
 
+/* 感覺迷宮（追逐迷宮）：吃光點；大顆受器寶珠會跳出題目，答對補愛心（滿了就加速）；被疲勞怪追到回起點、少一顆愛心 */
+const MAZE = [
+  '#############',
+  '#o....#....o#',
+  '#.##.###.##.#',
+  '#.....o.....#',
+  '#.##.#.#.##.#',
+  '#....#.#....#',
+  '###.#...#.###',
+  '#.....#.....#',
+  '#.##.###.##.#',
+  '#o.#.....#.o#',
+  '##.#.#.#.#.##',
+  '#.....S.....#',
+  '#############'
+];
+R.chase = (box, s, ctx) => {
+  const ROWS = MAZE.length, COLS = MAZE[0].length;
+  const wall = (x, y) => y < 0 || y >= ROWS || x < 0 || x >= COLS || MAZE[y][x] === '#';
+  const DIRS = { u: [0, -1], d: [0, 1], l: [-1, 0], r: [1, 0] }, OPP = { u: 'd', d: 'u', l: 'r', r: 'l' };
+  const qs = shuffle(s.qs);
+  const dots = new Map(); let start = [6, 11], orbN = 0;
+  MAZE.forEach((row, y) => [...row].forEach((ch, x) => {
+    if (ch === '.') dots.set(x + ',' + y, { x, y });
+    if (ch === 'o') dots.set(x + ',' + y, { x, y, orb: true, q: qs[orbN++ % qs.length] });
+    if (ch === 'S') start = [x, y];
+  }));
+  const TOT = dots.size;
+  const c = el('div', 'card chase');
+  c.innerHTML = `<div class="chead"><span class="ctag">🌀 ${s.title || '感覺迷宮'}</span><span class="cprog"></span><span class="mzorb"></span><span class="mzboost">⚡ 加速中</span></div>`;
+  const grid = el('div', 'mzgrid'), stage = el('div', 'mzstage'), cv = el('canvas'), me = el('div', 'mzme');
+  const pad = el('div', 'mzpad', ['u', 'l', 'r', 'd'].map(d => `<button class="mzb ${d}" data-d="${d}" aria-label="${{ u: '上', d: '下', l: '左', r: '右' }[d]}">${{ u: '▲', d: '▼', l: '◀', r: '▶' }[d]}</button>`).join(''));
+  const msg = el('div', 'smsg show intro mzmsg', `<b>操作方式</b>手指在迷宮上<em>往哪邊滑</em>，小訊就往哪邊走；也可以按方向鍵。<br>吃光所有光點就過關！<br><span class="mzlegend"><i class="lg dot"></i>光點　<i class="lg orb"></i>受器寶珠：答題，答對補愛心　<i class="lg mon"></i>疲勞怪：被追到會回起點、少一顆愛心</span>`);
+  const go = el('button', 'next', '開始！'); msg.appendChild(go);
+  stage.append(cv, me, msg); grid.append(stage, pad); c.appendChild(grid); box.appendChild(c);
+  const prog = c.querySelector('.cprog'), orbEl = c.querySelector('.mzorb'), boostEl = c.querySelector('.mzboost');
+  const g2 = cv.getContext('2d'); let bg = null, S = 0, ts = 0, ox = 0, oy = 0;
+  let alive = true, raf = 0, state = 'intro', last = 0, freezeTo = 0, invTo = 0, boostTo = 0, eaten = 0, orbsGot = 0, t0 = 0;
+  ctx.onLeave(() => { alive = false; cancelAnimationFrame(raf); });
+  const pl = { x: start[0], y: start[1], dir: 'l', want: 'l', p: 0, moving: true };
+  const MON = [
+    { col: '#ff5ad9', home: [6, 6], mode: 'chase', delay: 1500 },
+    { col: '#ff8a3d', home: [5, 6], mode: 'ahead', delay: 5000 },
+    { col: '#b6ff5c', home: [7, 6], mode: 'wander', delay: 9000 }
+  ].slice(0, s.mons || 3).map(m => Object.assign(m, { x: m.home[0], y: m.home[1], dir: 'u', p: 0, out: 0 }));
+  const resetPos = () => {
+    Object.assign(pl, { x: start[0], y: start[1], dir: 'l', want: 'l', p: 0, moving: true });
+    const now = gnow(); MON.forEach((m, i) => Object.assign(m, { x: m.home[0], y: m.home[1], dir: 'u', p: 0, out: now + (state === 'intro' ? m.delay : 1200 + i * 1800) }));
+  };
+  resetPos();
+  const pos = e => { const [dx, dy] = DIRS[e.dir]; return [e.x + dx * e.p, e.y + dy * e.p]; };
+  const avMood = m => { me.innerHTML = avatarSVG(Object.assign({}, P.av, { mood: m }), Math.round(ts * 1.7)); };
+  const drawHud = () => { prog.textContent = `光點 ${eaten} / ${TOT}`; orbEl.textContent = `寶珠 ${orbsGot} / ${orbN}`; };
+  drawHud();
+  // 迷宮背景只畫一次（尺寸改變才重畫）
+  const size = () => {
+    const w = stage.clientWidth, h = stage.clientHeight; if (!w || !h) return;
+    const dpr = Math.min(2, window.devicePixelRatio || 1);
+    S = Math.min(w, h); ts = S / COLS; ox = (w - S) / 2; oy = (h - S) / 2;
+    cv.width = w * dpr; cv.height = h * dpr; cv.style.width = w + 'px'; cv.style.height = h + 'px'; g2.setTransform(dpr, 0, 0, dpr, 0, 0);
+    bg = document.createElement('canvas'); bg.width = cv.width; bg.height = cv.height;
+    const b = bg.getContext('2d'); b.setTransform(dpr, 0, 0, dpr, ox, oy);
+    b.fillStyle = '#16124a'; b.fillRect(0, 0, S, S);
+    const lanes = col => { b.beginPath(); for (let y = 0; y < ROWS; y++) for (let x = 0; x < COLS; x++) { if (wall(x, y)) continue; const cx = (x + .5) * ts, cy = (y + .5) * ts; b.moveTo(cx, cy); b.lineTo(cx + .01, cy); if (!wall(x + 1, y)) { b.moveTo(cx, cy); b.lineTo(cx + ts, cy); } if (!wall(x, y + 1)) { b.moveTo(cx, cy); b.lineTo(cx, cy + ts); } } b.strokeStyle = col; b.stroke(); };
+    b.lineCap = 'round'; b.lineJoin = 'round';
+    b.shadowColor = '#3ee8ff'; b.shadowBlur = ts * .5; b.lineWidth = ts * .92; lanes('#3ee8ff');
+    b.shadowBlur = 0; b.lineWidth = ts * .78; lanes('#0b0a22');
+    avMood(state === 'boost' ? 'happy' : 'normal');
+  };
+  const ro = new ResizeObserver(() => { size(); draw(); }); ro.observe(stage); ctx.onLeave(() => ro.disconnect());
+  // 操作：滑動、點迷宮（往點的方向走）、方向鍵、鍵盤
+  const setWant = d => { if (d) pl.want = d; };
+  let sw = null;
+  stage.addEventListener('pointerdown', e => { if (e.target.closest('button, .mzq')) return; e.preventDefault(); try { stage.setPointerCapture(e.pointerId); } catch (_) {} sw = { x: e.clientX, y: e.clientY, moved: false }; });
+  stage.addEventListener('pointermove', e => {
+    if (!sw) return; const dx = e.clientX - sw.x, dy = e.clientY - sw.y;
+    if (Math.hypot(dx, dy) > 22) { setWant(Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? 'r' : 'l') : (dy > 0 ? 'd' : 'u')); sw = { x: e.clientX, y: e.clientY, moved: true }; }
+  });
+  const swEnd = e => {
+    if (!sw) return; const was = sw; sw = null; if (was.moved || e.type !== 'pointerup') return;
+    const r = stage.getBoundingClientRect(), [px, py] = pos(pl), dx = e.clientX - r.left - ox - (px + .5) * ts, dy = e.clientY - r.top - oy - (py + .5) * ts;
+    if (Math.hypot(dx, dy) > ts * .4) setWant(Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? 'r' : 'l') : (dy > 0 ? 'd' : 'u'));
+  };
+  stage.addEventListener('pointerup', swEnd); stage.addEventListener('pointercancel', swEnd);
+  pad.querySelectorAll('.mzb').forEach(b => b.addEventListener('pointerdown', e => { e.preventDefault(); setWant(b.dataset.d); b.classList.add('on'); setTimeout(() => b.classList.remove('on'), 160); }));
+  const kd = e => { const d = { ArrowUp: 'u', ArrowDown: 'd', ArrowLeft: 'l', ArrowRight: 'r', KeyW: 'u', KeyS: 'd', KeyA: 'l', KeyD: 'r' }[e.code]; if (d && state !== 'intro') { e.preventDefault(); setWant(d); } };
+  document.addEventListener('keydown', kd); ctx.onLeave(() => document.removeEventListener('keydown', kd));
+  const stop = e => { if (alive) e.preventDefault(); };
+  c.addEventListener('selectstart', stop); c.addEventListener('contextmenu', stop); c.addEventListener('touchmove', stop, { passive: false });
+  document.body.classList.add('noselect'); ctx.onLeave(() => document.body.classList.remove('noselect'));
+  // 移動：走到格子中心時決定下一步
+  const canGo = (e, d) => !wall(e.x + DIRS[d][0], e.y + DIRS[d][1]);
+  const step = (e, dist, decide) => {
+    let guard = 0;
+    while (dist > 0 && guard++ < 8) {
+      if (e.p === 0) { const d = decide(e); if (!d) { e.moving = false; return; } e.dir = d; e.moving = true; }
+      const need = 1 - e.p;
+      if (dist < need) { e.p += dist; return; }
+      dist -= need; e.x += DIRS[e.dir][0]; e.y += DIRS[e.dir][1]; e.p = 0; e.arrive && e.arrive(e);
+    }
+  };
+  const plDecide = e => canGo(e, e.want) ? e.want : canGo(e, e.dir) ? e.dir : null;
+  pl.arrive = e => {
+    const k = e.x + ',' + e.y, d = dots.get(k); if (!d) return;
+    dots.delete(k); eaten++; drawHud();
+    if (d.orb) { orbsGot++; drawHud(); quiz(d); }
+    else if (!dots.size) win();
+  };
+  const monDecide = m => {
+    const opts = Object.keys(DIRS).filter(d => d !== OPP[m.dir] && canGo(m, d));
+    if (!opts.length) return canGo(m, OPP[m.dir]) ? OPP[m.dir] : null;
+    if (m.mode === 'wander' || Math.random() < .22) return opts[Math.random() * opts.length | 0];
+    let tx = pl.x, ty = pl.y; if (m.mode === 'ahead') { tx += DIRS[pl.dir][0] * 3; ty += DIRS[pl.dir][1] * 3; }
+    return opts.sort((a, b) => Math.hypot(m.x + DIRS[a][0] - tx, m.y + DIRS[a][1] - ty) - Math.hypot(m.x + DIRS[b][0] - tx, m.y + DIRS[b][1] - ty))[0];
+  };
+  const caught = () => {
+    state = 'caught'; avMood('sad'); stage.classList.add('hurt'); setTimeout(() => stage.classList.remove('hurt'), 500);
+    const [px, py] = pos(pl), r = stage.getBoundingClientRect();
+    ctx.miss('');
+    banner('被疲勞怪追到了！<small>回到起點</small>', 'bad');
+    FX.burst(r.left + ox + (px + .5) * ts, r.top + oy + (py + .5) * ts, { cols: ['#ff4d6d', '#ff9db0'], n: 12, size: 8, dist: 50 });
+    gwait(1500).then(() => { if (!alive) return; resetPos(); invTo = gnow() + 1500; state = 'play'; avMood('normal'); });
+  };
+  let bn = null;
+  const banner = (html, cls) => { bn && bn.remove(); bn = el('div', 'mzbn ' + (cls || ''), html); stage.appendChild(bn); const b = bn; setTimeout(() => b.remove(), 1500); };
+  const quiz = d => {
+    state = 'quiz'; const q = d.q;
+    const box2 = el('div', 'mzq'), inner = el('div', 'mzqin', `<div class="mzqt"><span class="mzqi">${q.icon || '✨'}</span>受器寶珠</div><p class="q">${q.q}</p>`);
+    const opts = el('div', 'opts'); inner.appendChild(opts); box2.appendChild(inner); stage.appendChild(box2);
+    shuffle(q.o.map((t, i) => [t, !i])).forEach(([t, ok]) => {
+      const b = el('button', 'opt', t); if (ok) b.dataset.ok = 1;
+      b.onclick = () => {
+        if (opts.dataset.done) return; opts.dataset.done = 1;
+        opts.querySelectorAll('.opt').forEach(x => { x.disabled = true; if (x.dataset.ok) x.classList.add('right'); });
+        if (!ok) b.classList.add('wrong');
+        const r = b.getBoundingClientRect(); ctx.score(ok, q.why, { x: r.left + r.width / 2, y: r.top });
+        let gain = '';
+        if (ok) { if (ctx.heal && ctx.heal()) gain = '補 1 顆愛心 ♥'; else { boostTo = gnow() + 8000; gain = '愛心是滿的，改成加速 8 秒 ⚡'; } }
+        feedback(inner, ok, ok ? `答對了！${gain}` : '可惜答錯了，這顆沒有獎勵', q.why);
+        const nb = nextBtn(inner, dots.size ? '繼續走迷宮' : '看結果', () => { box2.remove(); invTo = gnow() + 1000; if (!dots.size) return win(); state = 'play'; avMood(boostTo > gnow() ? 'happy' : 'normal'); });
+        nb.classList.add('mznext');
+      };
+      opts.appendChild(b);
+    });
+  };
+  const win = () => {
+    if (state === 'win') return; state = 'win'; cancelAnimationFrame(raf); draw(); avMood('happy');
+    const box2 = el('div', 'mzq'); box2.appendChild(el('div', 'mzqin cdone', `<div class="big">🌀</div><h2>迷宮全破！</h2><p></p>`));
+    box2.querySelector('p').textContent = `吃光所有光點，打開 ${orbsGot} 顆受器寶珠！`;
+    nextBtn(box2.firstChild, '下一步', ctx.done); stage.appendChild(box2);
+  };
+  // 畫面
+  const blob = (x, y, r, col, t, sleepy) => {
+    g2.save(); g2.translate(x, y); g2.shadowColor = col; g2.shadowBlur = r * .8; g2.fillStyle = col;
+    g2.beginPath(); for (let k = 0; k < 7; k++) { const a = k / 7 * Math.PI * 2 + t * .002; g2.moveTo(Math.cos(a) * r * .55 + r * .42, Math.sin(a) * r * .55); g2.arc(Math.cos(a) * r * .55, Math.sin(a) * r * .55, r * .42, 0, Math.PI * 2); }
+    g2.arc(0, 0, r * .62, 0, Math.PI * 2); g2.fill(); g2.shadowBlur = 0;
+    // 想睡的半閉眼睛和打哈欠的嘴
+    g2.fillStyle = '#fff'; [-1, 1].forEach(s2 => { g2.beginPath(); g2.ellipse(s2 * r * .3, -r * .12, r * .2, r * .2, 0, 0, Math.PI * 2); g2.fill(); });
+    g2.fillStyle = '#0b0a22'; [-1, 1].forEach(s2 => { g2.beginPath(); g2.ellipse(s2 * r * .3, -r * .05, r * .1, r * .1, 0, 0, Math.PI * 2); g2.fill(); });
+    g2.fillStyle = col; [-1, 1].forEach(s2 => { g2.fillRect(s2 * r * .3 - r * .22, -r * .34, r * .44, r * .22); });
+    g2.strokeStyle = '#0b0a22'; g2.lineWidth = Math.max(1.5, r * .08); [-1, 1].forEach(s2 => { g2.beginPath(); g2.moveTo(s2 * r * .3 - r * .2, -r * .12); g2.lineTo(s2 * r * .3 + r * .2, -r * .12); g2.stroke(); });
+    g2.fillStyle = '#0b0a22'; g2.beginPath(); g2.ellipse(0, r * .3, r * .14, r * (.1 + .06 * Math.sin(t * .004)), 0, 0, Math.PI * 2); g2.fill();
+    if (sleepy) { g2.fillStyle = '#fff'; g2.font = `900 ${r * .55}px sans-serif`; g2.fillText('z', r * .55, -r * .6 - (t * .02 % 6)); }
+    g2.restore();
+  };
+  const draw = () => {
+    if (!bg || !ts) return; const w = cv.width, h = cv.height, now = gnow();
+    g2.save(); g2.setTransform(1, 0, 0, 1, 0, 0); g2.clearRect(0, 0, w, h); g2.drawImage(bg, 0, 0); g2.restore();
+    g2.save(); g2.translate(ox, oy);
+    dots.forEach(d => {
+      const cx = (d.x + .5) * ts, cy = (d.y + .5) * ts;
+      if (d.orb) { const r = ts * (.36 + .04 * Math.sin(now * .006)); g2.shadowColor = '#ffd23f'; g2.shadowBlur = ts * .6; g2.fillStyle = '#ffd23f'; g2.beginPath(); g2.arc(cx, cy, r, 0, Math.PI * 2); g2.fill(); g2.shadowBlur = 0; g2.font = `${ts * .42}px sans-serif`; g2.textAlign = 'center'; g2.textBaseline = 'middle'; g2.fillText(d.q.icon || '✨', cx, cy + ts * .02); }
+      else { g2.fillStyle = '#9ff4ff'; g2.shadowColor = '#3ee8ff'; g2.shadowBlur = ts * .25; g2.beginPath(); g2.arc(cx, cy, ts * .09, 0, Math.PI * 2); g2.fill(); g2.shadowBlur = 0; }
+    });
+    MON.forEach(m => { const [x, y] = pos(m); blob((x + .5) * ts, (y + .5) * ts, ts * .42, m.col, now + m.delay, now < m.out); });
+    g2.restore();
+    const [px, py] = pos(pl), Z = ts * 1.7;
+    me.style.transform = `translate(${ox + (px + .5) * ts - Z / 2}px,${oy + (py + .5) * ts - Z * .58}px)`;
+    me.classList.toggle('blink', now < invTo); me.classList.toggle('fast', now < boostTo);
+    boostEl.classList.toggle('on', now < boostTo);
+  };
+  const loop = t => {
+    if (!alive) return; raf = requestAnimationFrame(loop);
+    const now = gnow(), dt = Math.min(.05, Math.max(0, (now - last) / 1000)); last = now;
+    if (state === 'play' && !PAUSED) {
+      const frac = eaten / TOT, boost = now < boostTo;
+      step(pl, dt * (boost ? 5.6 : 4.2), plDecide);
+      if (state === 'play') MON.forEach(m => { if (now >= m.out) step(m, dt * (2.4 + frac * .9) * (s.slow || 1), monDecide); });
+      if (state === 'play' && now >= invTo) { const [px, py] = pos(pl); if (MON.some(m => { const [x, y] = pos(m); return Math.hypot(x - px, y - py) < .62; })) caught(); }
+    }
+    draw();
+  };
+  go.onclick = () => {
+    msg.classList.remove('show'); state = 'ready'; resetPos();
+    let n = 3; const cd = el('div', 'mzbn cd', '3'); stage.appendChild(cd);
+    const tick = () => { if (!alive) return; n--; if (n > 0) { cd.textContent = n; gwait(600).then(tick); } else { cd.textContent = '開始！'; gwait(500).then(() => cd.remove()); state = 'play'; last = gnow(); const now = gnow(); MON.forEach(m => { m.out = now + m.delay; }); } };
+    gwait(600).then(tick);
+  };
+  size(); last = gnow(); raf = requestAnimationFrame(loop);
+};
+
 /* 是非滑卡：卡片上是一句敘述（s 裡的 {a} 隨機換成正確或錯誤答案），往右滑＝對、往左滑＝錯 */
 R.swipe = (box, s, ctx) => {
   // 每題隨機出正確答案或錯誤答案（約一半一半）
@@ -942,12 +1143,12 @@ const ZONES = [
   ]},
   { id: 'g6', name: '感覺迷宮', desc: '生活中的感覺疲勞', steps: [
     { t: 'info', title: '感覺疲勞', pts: ['同一種刺激<em>持續</em>一段時間後，感覺會<em>變弱</em>，就是感覺疲勞。', '眼睛、鼻子、舌頭、皮膚都會發生，例如游泳剛下水覺得冷，過一陣子就不覺得冷了。'], btn: '走進迷宮' },
-    { t: 'challenge', title: '迷宮衝刺', qs: [
-      { q: '游泳剛下水覺得很冷，過一陣子就不覺得冷了。原因是？', o: ['皮膚的溫度受器持續受到刺激，感覺變弱', '水溫突然變高了', '皮膚的受器消失了', '大腦停止工作'], why: '持續相同的刺激，感覺會變弱，這是感覺疲勞。' },
-      { q: '走進有異味的房間，待久了就不覺得臭。這是哪一種感覺疲勞？', o: ['嗅覺', '味覺', '視覺', '聽覺'], why: '鼻腔的嗅覺受器持續受氣味刺激，感覺變弱。' },
-      { q: '先吃很甜的糖果，再吃芭樂，芭樂吃起來會？', o: ['比較不甜', '比較甜', '和平常一樣甜', '變成鹹的'], why: '舌頭的味覺受器剛受過強烈甜味刺激，對甜味的感覺變弱。' },
-      { q: '戴上手錶一段時間後，幾乎感覺不到它在手上。這是哪裡的受器疲勞？', o: ['皮膚中感受接觸和壓力的受器', '眼睛的視覺受器', '耳朵的聽覺受器', '舌頭的味覺受器'], why: '皮膚中有感受溫度、接觸及壓力的受器，持續受刺激後感覺變弱。' },
-      { q: '盯著手機很久，移開視線看白牆時，看到顏色不同的殘影。這是？', o: ['視覺疲勞造成的負片後像', '正片後像', '反射作用', '聽覺疲勞'], why: '視覺疲勞會看到與原物顏色不同的影像，稱為負片後像。' }
+    { t: 'chase', title: '感覺迷宮', qs: [
+      { icon: '🌡️', q: '游泳剛下水覺得很冷，過一陣子就不覺得冷了。原因是？', o: ['皮膚的溫度受器持續受到刺激，感覺變弱', '水溫突然變高了', '皮膚的受器消失了', '大腦停止工作'], why: '持續相同的刺激，感覺會變弱，這是感覺疲勞。' },
+      { icon: '👃', q: '走進有異味的房間，待久了就不覺得臭。這是哪一種感覺疲勞？', o: ['嗅覺', '味覺', '視覺', '聽覺'], why: '鼻腔的嗅覺受器持續受氣味刺激，感覺變弱。' },
+      { icon: '👅', q: '先吃很甜的糖果，再吃芭樂，芭樂吃起來會？', o: ['比較不甜', '比較甜', '和平常一樣甜', '變成鹹的'], why: '舌頭的味覺受器剛受過強烈甜味刺激，對甜味的感覺變弱。' },
+      { icon: '⌚', q: '戴上手錶一段時間後，幾乎感覺不到它在手上。這是哪裡的受器疲勞？', o: ['皮膚中感受接觸和壓力的受器', '眼睛的視覺受器', '耳朵的聽覺受器', '舌頭的味覺受器'], why: '皮膚中有感受溫度、接觸及壓力的受器，持續受刺激後感覺變弱。' },
+      { icon: '👁️', q: '盯著手機很久，移開視線看白牆時，看到顏色不同的殘影。這是？', o: ['視覺疲勞造成的負片後像', '正片後像', '反射作用', '聽覺疲勞'], why: '視覺疲勞會看到與原物顏色不同的影像，稱為負片後像。' }
     ] }
   ]}
  ]},
@@ -1410,6 +1611,7 @@ function play(g, retry) {
       if (ok) { FX.burst(p.x, p.y, { star: true, n: 10, size: 18, dist: 80 }); FX.float(p.x, p.y - 16, `+${wasDone ? 1 : 2} 神經幣`); mood('happy', 1500); }
       else { FX.jolt(w.querySelector('.card')); mood('sad', 1800); }
     },
+    heal: () => { if (dead || hearts >= 3) return false; hearts++; drawHearts(); const h = hb.children[hearts - 1]; if (h) { h.classList.add('pop'); const r = h.getBoundingClientRect(); FX.burst(r.left + r.width / 2, r.top + r.height / 2, { cols: ['#ff4d6d', '#ff9db0'], n: 10, size: 7, dist: 40 }); } mood('happy', 1500); return true; },
     miss: why => {
       if (dead) return; hearts--; drawHearts(true);
       const h = hb.children[hearts]; if (h) { const r = h.getBoundingClientRect(); FX.burst(r.left + r.width / 2, r.top + r.height / 2, { cols: ['#ff4d6d', '#ff9db0'], n: 10, size: 7, dist: 40, up: -10 }); }
