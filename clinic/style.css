@@ -362,3 +362,5 @@ img.ic { width: 1.35em; height: 1.35em; vertical-align: -0.3em; object-fit: cont
 .result .vis.small svg { max-height: 150px; width: auto; display: block; margin: 0 auto; }
 .result .vis.small .actions { margin: 4px 0; }
 .result .vis.small.t-glucose svg { max-height: 220px; }
+/* 直向平板：多了排行榜按鈕，隱藏左上角的遊戲名稱，讓按鈕排成一行 */
+@media (max-width: 900px) { .hud .brand { display: none; } }
