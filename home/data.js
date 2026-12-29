@@ -22,12 +22,12 @@ const GAMES = {
   eco:     { name: '台灣生態調查員', desc: '用三種方法，估算野生生物的數量', url: OLD + 'taiwan-eco-survey/', img: 'eco.jpg', tags: ['self', 'inquiry'] },
   ocean:   { name: '海洋生態食物鏈', desc: '連出食物網，再和同學對戰', url: OLD + 'ocean-foodweb/', img: 'ocean.jpg', tags: ['class'] }
 };
-// bg：底圖檔名（還沒畫好的章節先共用首頁底圖）；c：章節主色
+// c：章節主色；每章的粉筆畫是 home/img/chalk/ 裡的 章節代號-main、-side、-top
 const CHAPTERS = [
   { id: 'v1ch1', vol: '第一冊', no: 'CH1', name: '細胞的構造', c: '#2f7d5b', games: ['cell'] },
   { id: 'v1ch2', vol: '第一冊', no: 'CH2', name: '生物獲得養分的方式', c: '#a35a12', games: ['digest'] },
-  { id: 'v1ch3', vol: '第一冊', no: 'CH3', name: '生物的運輸與防禦', c: '#b8404a', games: ['growth'] },
-  { id: 'v1ch4', vol: '第一冊', no: 'CH4', name: '生物的協調作用', c: '#5b4bb0', bg: 'bg-ch4.jpg', games: ['neuro', 'clinic', 'growth'] },
+  { id: 'v1ch3', vol: '第一冊', no: 'CH3', name: '生物的運輸與防禦', c: '#b8404a', games: [] },
+  { id: 'v1ch4', vol: '第一冊', no: 'CH4', name: '生物的協調作用', c: '#5b4bb0', games: ['neuro', 'clinic', 'growth'] },
   { id: 'v1ch5', vol: '第一冊', no: 'CH5', name: '生物的恆定性', c: '#26709c', games: ['growth'] },
   { id: 'v2ch1', vol: '第二冊', no: 'CH1', name: '細胞分裂與生殖', c: '#b03a70', games: ['division'] },
   { id: 'v2ch2', vol: '第二冊', no: 'CH2', name: '遺傳', c: '#4b7a1f', games: ['pods', 'peas', 'mutation'] },
