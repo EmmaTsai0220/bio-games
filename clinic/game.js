@@ -435,6 +435,7 @@
   }
 
   var WAIT_SEATS = [[0.70, 0.79], [0.74, 0.75], [0.78, 0.71]];   // 候診椅和候診區第一排的位置
+  var CARER_WAIT = [[0.645, 0.855], [0.59, 0.91]];   // 推床、輪椅在候診區停的位置（候診椅左邊）
   // 站點上的站位（同一站多人時錯開）
   function spotOf(key, p) {
     if (key === "doorIn") {   // 門口排隊：橫向錯開，不要疊在一起
@@ -444,8 +445,15 @@
     }
     var s = ST[key], sp = s.spot || [s.u + 0.08, s.v + 0.08];
     var others = G.patients.filter(function (q) { return q !== p && q.at === key; }).length;
+    if (key === "waiting" && p.c.v.carer) {   // 推床、輪椅停在候診椅旁邊，不佔椅子
+      var cu = G.patients.filter(function (q) { return q !== p && q.at === "waiting" && q.c.v.carer; }).map(function (q) { return q.cseat; }), ci = 0;
+      while (cu.indexOf(ci) >= 0) ci++;
+      p.cseat = ci; p.el.classList.remove("seated");
+      var cs = CARER_WAIT[ci % CARER_WAIT.length];
+      return P(cs[0] + Math.floor(ci / CARER_WAIT.length) * 0.07, cs[1] + Math.floor(ci / CARER_WAIT.length) * 0.07);
+    }
     if (key === "waiting") {
-      var used = G.patients.filter(function (q) { return q !== p && q.at === "waiting"; }).map(function (q) { return q.seat; }), i = 0;
+      var used = G.patients.filter(function (q) { return q !== p && q.at === "waiting" && !q.c.v.carer; }).map(function (q) { return q.seat; }), i = 0;
       while (used.indexOf(i) >= 0) i++;
       p.seat = i;
       // 候診區排成橫排，每人左右間隔約 90px；有買候診椅時前 3 位坐在椅子上
@@ -822,7 +830,7 @@
   function resultOf(p, t) {
     var r = (p.c.v.results || {})[t];
     if (!r && p.c.v.tests.indexOf(t) >= 0) r = p.c.check;
-    if (!r && p.c.v.coma && /^(sense|memory|ruler|breath)$/.test(t)) r = { type: "text", title: V.tests[t].name, say: "病人昏迷，叫不醒，沒辦法回答問題、做動作，也沒辦法吹氣，這項檢查無法進行。" };
+    if (!r && p.c.v.coma && /^(sense|memory|ruler|breath|hearing)$/.test(t)) r = { type: "text", title: V.tests[t].name, say: "病人昏迷，叫不醒，沒辦法回答問題、做動作，也沒辦法吹氣，這項檢查無法進行。" };
     if (!r) r = V.normal[t];   // 沒有特別設定：顯示正常的結果
     if (!r) return null;
     var map = p.c.sideMap || {}, age = +((String(p.c.who).match(/(\d+) 歲/) || [])[1] || 30);
