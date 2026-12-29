@@ -57,5 +57,57 @@ service cloud.firestore {
         && request.resource.data.tie is int && request.resource.data.tie >= 0 && request.resource.data.tie <= 100000;
       allow delete: if isTeacher();
     }
+
+    // ── 入口網頁：留言板與問題回饋 ──
+    function googleUser() { return signedIn() && request.auth.token.firebase.sign_in_provider == 'google.com'; }
+    // 送來的姓名、Email 一定要是登入帳號本人的
+    function fromMe(d) {
+      return d.uid == request.auth.uid
+        && d.email == request.auth.token.email
+        && d.name == request.auth.token.get('name', '')
+        && d.at == request.time
+        && d.text is string && d.text.size() >= 1;
+    }
+
+    // 學生送來的留言：只有老師看得到
+    match /notes/{id} {
+      allow read, update, delete: if isTeacher();
+      allow create: if googleUser() && fromMe(request.resource.data)
+        && request.resource.data.keys().hasOnly(['uid', 'name', 'email', 'text', 'at', 'show'])
+        && request.resource.data.text.size() <= 100
+        && request.resource.data.show is bool;
+    }
+
+    // 問題回饋：只有老師看得到
+    match /feedback/{id} {
+      allow read, update, delete: if isTeacher();
+      allow create: if googleUser() && fromMe(request.resource.data)
+        && request.resource.data.keys().hasOnly(['uid', 'name', 'email', 'text', 'at', 'game'])
+        && request.resource.data.text.size() <= 300
+        && request.resource.data.game is string && request.resource.data.game.size() <= 30;
+    }
+
+    // 已公開的留言：大家都能看，只有老師能公開、回覆、刪除；學生只能讓愛心加一或減一
+    match /board/{id} {
+      function likePath() { return /databases/$(database)/documents/board/$(id)/likes/$(request.auth.uid); }
+      function boardPath() { return /databases/$(database)/documents/board/$(id); }
+      allow read: if true;
+      allow create, delete: if isTeacher();
+      allow update: if isTeacher() || (googleUser()
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['likes'])
+        && ((request.resource.data.likes == resource.data.likes + 1 && !exists(likePath()) && existsAfter(likePath()))
+          || (request.resource.data.likes == resource.data.likes - 1 && exists(likePath()) && !existsAfter(likePath()))));
+
+      // 一人一則一個愛心
+      match /likes/{uid} {
+        allow get: if signedIn() && request.auth.uid == uid;
+        allow list: if isTeacher();
+        allow create: if googleUser() && request.auth.uid == uid
+          && request.resource.data.keys().hasOnly(['at'])
+          && getAfter(boardPath()).data.likes == get(boardPath()).data.likes + 1;
+        allow delete: if isTeacher() || (googleUser() && request.auth.uid == uid
+          && getAfter(boardPath()).data.likes == get(boardPath()).data.likes - 1);
+      }
+    }
   }
 }

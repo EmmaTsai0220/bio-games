@@ -6,6 +6,7 @@ bio-games/
   shared/cloud.js        ← 三個遊戲共用的登入、存檔、排行榜（Firebase 設定與學校清單在最上面）
   shared/firestore.rules ← 資料庫安全規則（貼到 Firebase 主控台）
   teacher/index.html     ← 老師頁
+  index.html、home/      ← 入口網頁（Emma老師的生物溫室）
   neuro/  clinic/  growth/
 ```
 遊戲用 `../shared/cloud.js` 載入共用模組，所以 growth 也要放在 bio-games 裡面。
@@ -34,9 +35,17 @@ BioCloud.showBoard({ title: '○○排行榜', unit: '分' });
 ```
 老師頁的遊戲清單在 `teacher/index.html` 的 `GAMES`。
 
+## 入口網頁
+- 遊戲、章節、標籤、底圖都在 `home/data.js`。新增遊戲：在 `GAMES` 加一筆，封面放 `home/img/`（4:3），再把代號加進 `CHAPTERS`。
+- 留言、愛心、回饋在 `home/board.js`，要用 Google 帳號登入（Firebase 要開啟 Google 登入，老師頁也是用這個）。
+- 改了 `home/` 的檔案，`index.html` 裡的 `?v=` 也要跟著改，學生才會拿到新版。
+
 ## 存了什麼
+- `notes`：學生送來的留言（Google 姓名、Email、內容），只有老師看得到
+- `board`：老師按「公開」後的留言，只有內容、公開的名字、老師回覆和愛心數
+- `feedback`：問題回饋，只有老師看得到
 - `students/{學校_班級_座號}`：學校、班級、年級、座號、姓氏
 - `students/{…}/saves/{遊戲}`：遊戲進度
 - `scores/{遊戲}__{學校_班級_座號}`：排行榜分數，顯示為「班級 - 姓氏同學」
 
-不收姓名、生日、Email。學年結束時可在老師頁按班級一鍵刪除。
+遊戲不收姓名、生日、Email；只有留言和回饋會記下 Google 姓名與 Email，可在老師頁刪除。學年結束時可在老師頁按班級一鍵刪除。
