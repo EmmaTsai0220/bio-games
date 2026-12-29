@@ -22,7 +22,14 @@
   th,td{padding:8px;border-bottom:1px solid #eef1f6;text-align:left}
   th{background:#f0f3fa}
   .muted{color:#5b6475;font-size:14px}
-  #msg{min-height:1.2em;color:#c62828}
+  #msg,#bmsg{min-height:1.2em;color:#c62828}
+  [hidden]{display:none!important}
+  .tabs{display:flex;gap:8px;margin-bottom:16px}
+  .tabs button{background:#fff;color:#2f6fed;border:2px solid #2f6fed}.tabs [aria-pressed=true]{background:#2f6fed;color:#fff}
+  .badge{display:inline-block;min-width:22px;padding:0 6px;border-radius:11px;background:#c62828;color:#fff;font-size:14px;line-height:22px;text-align:center}
+  .item{border:2px solid #e3e8f2;border-radius:12px;padding:14px;margin-top:12px}.item.new{border-color:#f0a93a;background:#fffaf0}
+  .item p{white-space:pre-wrap;overflow-wrap:anywhere;font-size:18px;margin:8px 0}.item .bar{margin-top:10px}
+  .item textarea{width:100%;box-sizing:border-box;font:inherit;font-size:17px;padding:8px 10px;border:2px solid #cfd6e4;border-radius:8px}
 </style>
 </head>
 <body>
@@ -31,6 +38,17 @@
   <div class="card" id="loginCard">
     <p>請用老師的 Google 帳號登入。只有安全規則裡設定的老師帳號才能看到學生資料。</p>
     <button id="in">用 Google 登入</button>
+  </div>
+
+  <div class="tabs" id="tabs" hidden>
+    <button data-tab="panel" aria-pressed="true">學生成績</button>
+    <button data-tab="talk" aria-pressed="false">回饋與留言 <span class="badge" id="badge" hidden></span></button>
+  </div>
+
+  <div id="talk" hidden>
+    <p id="bmsg"></p>
+    <div class="card"><h3 style="margin-top:0">問題回饋</h3><div id="fbList"></div></div>
+    <div class="card"><h3 style="margin-top:0">留言</h3><p class="muted">按「公開」之後，留言才會出現在入口網頁。Email 和下面的真實姓名不會公開，大家只會看到「公開時的名字」。</p><div id="noteList"></div></div>
   </div>
 
   <div id="panel" hidden>
@@ -64,9 +82,10 @@
 </main>
 
 <script src="../shared/cloud.js"></script>
+<script src="../home/data.js?v=1229"></script>
 <script type="module">
 const C = window.BioCloud.config;
-const GAMES = [['neuro', '神經遊樂園', true], ['clinic2', '怪病診療室', true], ['growth', '人體 RPG：轉大人任務', false]];
+const RANK_GAMES = [['neuro', '神經遊樂園', true], ['clinic2', '怪病診療室', true], ['growth', '人體 RPG：轉大人任務', false]];
 const [A, U, F] = await Promise.all(['app', 'auth', 'firestore'].map(m => import(C.sdk + 'firebase-' + m + '.js')));
 const app = A.initializeApp(C.firebase, 'teacher');
 const auth = U.getAuth(app), db = F.getFirestore(app);
@@ -76,15 +95,70 @@ const fmt = ms => ms ? new Date(ms).toLocaleString('zh-TW', { hour12: false }) :
 let last = null;
 
 $('#school').innerHTML = C.schools.map(s => `<option value="${s.id}">${s.name}</option>`).join('');
-$('#game').innerHTML = GAMES.map(g => `<option value="${g[0]}">${g[1]}</option>`).join('');
+$('#game').innerHTML = RANK_GAMES.map(g => `<option value="${g[0]}">${g[1]}</option>`).join('');
 
 $('#in').onclick = () => U.signInWithPopup(auth, new U.GoogleAuthProvider()).catch(e => alert('登入失敗：' + e.message));
 $('#out').onclick = () => U.signOut(auth);
 U.onAuthStateChanged(auth, u => {
   const ok = u && !u.isAnonymous;
-  $('#loginCard').hidden = ok; $('#panel').hidden = !ok; $('#out').hidden = !ok;
+  $('#loginCard').hidden = ok; $('#tabs').hidden = !ok; $('#out').hidden = !ok;
+  if (ok) { openTab('panel'); loadTalk(); } else { $('#panel').hidden = $('#talk').hidden = true; $('#fbList').innerHTML = $('#noteList').innerHTML = ''; }
   $('#me').textContent = ok ? u.email : '';
 });
+
+/* ---------- 回饋與留言 ---------- */
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+function openTab(t) {
+  $('#panel').hidden = t !== 'panel'; $('#talk').hidden = t !== 'talk';
+  document.querySelectorAll('#tabs button').forEach(b => b.setAttribute('aria-pressed', b.dataset.tab === t));
+}
+$('#tabs').onclick = e => { const b = e.target.closest('button'); if (!b) return; openTab(b.dataset.tab); if (b.dataset.tab === 'talk') loadTalk(); };
+
+let talk = { feedback: [], notes: [] };
+const from = x => `<b>${esc(x.name) || '（沒有姓名）'}</b> <span class="muted">${esc(x.email)}　${fmt(x.at?.toMillis())}</span>`;
+async function loadTalk() {
+  try {
+    const get = c => F.getDocs(F.query(F.collection(db, c), F.orderBy('at', 'desc'), F.limit(100))).then(s => s.docs.map(d => ({ id: d.id, ...d.data() })));
+    const [feedback, notes, board] = await Promise.all([get('feedback'), get('notes'), get('board')]);
+    const pub = Object.fromEntries(board.map(b => [b.id, b]));
+    notes.forEach(n => n.pub = pub[n.id]);
+    const first = f => (a, b) => f(b) - f(a);           // 還沒處理的排前面
+    talk = { feedback: feedback.sort(first(x => !x.done)), notes: notes.sort(first(x => !x.status)) };
+    $('#bmsg').textContent = '';
+  } catch (e) { $('#bmsg').textContent = e.code === 'permission-denied' ? '看不到回饋和留言。請確認 Firebase 的安全規則已經更新成最新版，而且是用老師帳號登入。' : '讀取失敗：' + e.message; return; }
+  const n = talk.feedback.filter(x => !x.done).length + talk.notes.filter(x => !x.status).length;
+  $('#badge').hidden = !n; $('#badge').textContent = n;
+  $('#fbList').innerHTML = talk.feedback.map(x => `<div class="item ${x.done ? '' : 'new'}" data-id="${x.id}">${from(x)}<div>遊戲：${esc(GAMES[x.game]?.name || x.game)}</div><p>${esc(x.text)}</p>
+    <div class="bar">${x.done ? '<span class="muted">已處理</span>' : '<button class="sm" data-act="done">標示為已處理</button>'}<button class="sm ghost" data-act="delFb">刪除</button></div></div>`).join('') || '<p class="muted">還沒有回饋</p>';
+  $('#noteList').innerHTML = talk.notes.map(x => `<div class="item ${x.status ? '' : 'new'}" data-id="${x.id}">${from(x)}<div>${x.pub ? `已公開，${x.pub.likes} 個愛心` : x.status === 'hidden' ? '不公開' : '等你決定'}　<span class="muted">學生選擇${x.show ? '顯示名字' : '不顯示名字'}</span></div><p>${esc(x.text)}</p>
+    <label for="n-${x.id}">公開時的名字</label><input id="n-${x.id}" maxlength="20" value="${esc(x.pub ? x.pub.name : x.show ? x.name : '一位同學')}">
+    <label for="r-${x.id}" style="margin-top:10px">你的回覆（可以不寫）</label><textarea id="r-${x.id}" rows="2" maxlength="200">${esc(x.pub?.reply || '')}</textarea>
+    <div class="bar">${x.pub ? '<button class="sm" data-act="pub">儲存修改</button><button class="sm ghost" data-act="hide">取消公開</button>' : `<button class="sm" data-act="pub">公開</button>${x.status ? '' : '<button class="sm ghost" data-act="hide">不公開</button>'}`}<button class="sm ghost" data-act="delNote">刪除</button></div></div>`).join('') || '<p class="muted">還沒有留言</p>';
+}
+async function unpublish(id) {
+  const likes = await F.getDocs(F.collection(db, 'board', id, 'likes'));
+  await Promise.all(likes.docs.map(d => F.deleteDoc(d.ref)));
+  await F.deleteDoc(F.doc(db, 'board', id));
+}
+$('#talk').onclick = async e => {
+  const act = e.target.dataset.act, id = e.target.closest('.item')?.dataset.id; if (!act) return;
+  if (act.startsWith('del') && !confirm('確定刪除？刪除後無法復原。')) return;
+  const x = talk.notes.find(n => n.id === id), ref = c => F.doc(db, c, id);
+  if (act === 'hide' && x.pub && !confirm('取消公開後，這則留言的愛心也會清掉。確定嗎？')) return;
+  e.target.disabled = true;
+  try {
+    if (act === 'done') await F.updateDoc(ref('feedback'), { done: true });
+    if (act === 'delFb') await F.deleteDoc(ref('feedback'));
+    if (act === 'pub') {
+      const name = $('#n-' + id).value.trim() || '一位同學', reply = $('#r-' + id).value.trim();
+      if (x.pub) await F.updateDoc(ref('board'), { name, reply });
+      else { const b = F.writeBatch(db); b.set(ref('board'), { text: x.text, name, reply, likes: 0, at: x.at }); b.update(ref('notes'), { status: 'public' }); await b.commit(); }
+    }
+    if (act === 'hide') { if (x.pub) await unpublish(id); await F.updateDoc(ref('notes'), { status: 'hidden' }); }
+    if (act === 'delNote') { if (x.pub) await unpublish(id); await F.deleteDoc(ref('notes')); }
+    await loadTalk();
+  } catch (err) { $('#bmsg').textContent = '沒有成功：' + err.message; e.target.disabled = false; }
+};
 
 function sel() {
   const cls = $('#cls').value.trim();
@@ -123,7 +197,7 @@ $('#rows').onclick = async e => {
 
 $('#csv').onclick = () => {
   if (!last) return;
-  const g = GAMES.find(x => x[0] === last.game)[1];
+  const g = RANK_GAMES.find(x => x[0] === last.game)[1];
   const lines = [['班級', '座號', '姓氏', g + '排行榜分數', '最後存檔'], ...last.rows.map(r => [last.cls, r.seat, r.surname, r.score ?? '', fmt(r.saveAt)])];
   const blob = new Blob(['﻿' + lines.map(l => l.join(',')).join('\n')], { type: 'text/csv' });
   const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = `${last.cls}_${g}.csv`; a.click();
