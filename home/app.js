@@ -13,7 +13,7 @@ const art = (id, at) => `<img class="art ${at}" src="home/img/chalk/${id}-${at}.
 const head = (text, id = 'home') => `<div class="head"><h2>${text}</h2>${art(id, 'top')}</div>`;
 const home = () => `${head('想怎麼玩？')}<div class="ways">${Object.keys(TAGS).map(t => `<a class="way ${t}" href="#tag-${t}"><b>${TAGS[t].name}</b><span>${TAGS[t].tip}</span><i>${count(t)} 個遊戲</i></a>`).join('')}<p>也可以從左邊選章節，找這一章的遊戲。</p></div>`;
 const chapter = c => `${head(c.no + ' ' + c.name, c.id)}<div class="posters n${c.games.length}">${c.games.map(poster).join('') || '<p class="soon">這一章的遊戲還在準備中。<br>先看看黑板上的重點吧！</p>'}${c.games.length < 3 ? art(c.id, 'main') : ''}</div>`;
-const byTag = t => `${head(TAGS[t].name + `<small>${TAGS[t].tip}</small>`)}<div class="mini">${Object.keys(GAMES).filter(k => GAMES[k].tags.includes(t)).map(k => { const g = GAMES[k]; return `<a class="row" href="${g.url}"><img src="home/img/${g.img}" alt=""><div><small>${where(k)}</small><h3>${g.name}</h3><p>${g.sub || g.desc}</p></div></a>`; }).join('')}</div>`;
+const byTag = t => `${head(TAGS[t].name + `<small>${TAGS[t].tip}</small>`)}<div class="mini ${count(t) > 6 ? 'many' : ''}">${Object.keys(GAMES).filter(k => GAMES[k].tags.includes(t)).map(k => { const g = GAMES[k]; return `<a class="row" href="${g.url}"><img src="home/img/${g.img}" alt=""><div><small>${where(k)}</small><h3>${g.name}</h3><p>${g.sub || g.desc}</p></div></a>`; }).join('')}</div>`;
 
 // ── 關於與留言（登入、留言、愛心、回饋在 board.js）
 const TABS = { about: '簡介', feedback: '問題回饋', board: '留言板' };
