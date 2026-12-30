@@ -17,7 +17,7 @@ const byTag = t => `${head(TAGS[t].name + `<small>${TAGS[t].tip}</small>`)}<div 
 
 // ── 關於與留言（登入、留言、愛心、回饋在 board.js）
 const TABS = { about: '簡介', feedback: '問題回饋', board: '留言板' };
-const about = tab => `${head('關於與留言')}<div class="panel"><nav>${Object.keys(TABS).map(k => `<a href="#${k}" ${k === tab ? 'aria-current="page"' : ''}>${TABS[k]}</a>`).join('')}</nav><div id="tab">${tab === 'about' ? `<div class="intro"><p>我是 Emma老師，在國中教生物。</p><p>這裡的遊戲都是照課本章節設計的。你可以先玩再上課，也可以在考前用來複習。</p><p>選一個章節，挑一款遊戲，開始吧！</p></div>` : ''}</div></div>`;
+const about = tab => `${head('關於與留言')}<div class="panel"><nav>${Object.keys(TABS).map(k => `<a href="#${k}" ${k === tab ? 'aria-current="page"' : ''}>${TABS[k]}</a>`).join('')}</nav><div id="tab">${tab === 'about' ? `<div class="intro"><p>這裡是給國中生玩的生物遊戲網站，用平板或電腦打開就能玩。</p><p>遊戲照課本章節分類，現在有 ${Object.keys(GAMES).length} 個。你可以走進細胞、闖過消化道、幫病人找病因，也可以種豌豆、調查野生動物。</p><p>上課前先玩，可以認識新的概念；考試前再玩，可以檢查自己懂了沒。</p><p>不知道從哪裡開始？從左邊選正在學的章節，或到首頁挑一種玩法吧！</p></div>` : ''}</div></div>`;
 
 let vol = VOLS[0];
 const show = () => { const h = location.hash.slice(1) || 'home', c = CHAPTERS.find(x => x.id === h), t = h.startsWith('tag-') && TAGS[h.slice(4)] ? h.slice(4) : '';
