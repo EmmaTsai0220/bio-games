@@ -1,5 +1,5 @@
 // 網站內容都在這裡：網站名稱、標籤、遊戲、章節。新增遊戲時，在 GAMES 加一筆，再把代號放進 CHAPTERS。
-const SITE = 'Emma老師的生物溫室';
+const SITE = 'Emma老師的玩物生智';
 const TAGS = {
   self:   { name: '自學', tip: '第一次學也能自己玩，有說明和提示' },
   review: { name: '單章複習', tip: '學完一章，檢查這一章懂了沒' },

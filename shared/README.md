@@ -6,7 +6,7 @@ bio-games/
   shared/cloud.js        ← 三個遊戲共用的登入、存檔、排行榜（Firebase 設定與學校清單在最上面）
   shared/firestore.rules ← 資料庫安全規則（貼到 Firebase 主控台）
   teacher/index.html     ← 老師頁
-  index.html、home/      ← 入口網頁（Emma老師的生物溫室）
+  index.html、home/      ← 入口網頁（Emma老師的玩物生智）
   neuro/  clinic/  growth/
 ```
 遊戲用 `../shared/cloud.js` 載入共用模組，所以 growth 也要放在 bio-games 裡面。
