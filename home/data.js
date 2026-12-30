@@ -34,7 +34,7 @@ const CHAPTERS = [
   { id: 'v2ch3', vol: '第二冊', no: 'CH3', name: '演化與分類', c: '#8a5a24', games: ['taxonomy'] },
   { id: 'v2ch4', vol: '第二冊', no: 'CH4', name: '生物與環境', c: '#1f7486', games: ['eco', 'ocean'] }
 ];
-// 從 Google 姓名猜姓氏；猜不出來（英文名、帶學校名的帳號）就回傳空字串，老師頁會改用「匿名＋編號」
+// 從 Google 姓名猜姓氏；猜不出來（英文名、帶學校名的帳號）就回傳空字串，老師頁會先填「同學」
 const TWO = ['歐陽', '司馬', '上官', '諸葛', '東方', '皇甫', '尉遲', '公孫', '令狐', '司徒', '夏侯', '張簡', '范姜'];
 const surname = n => { const p = String(n || '').match(/[\u4e00-\u9fff]+/g) || [], one = p.length === 2 && (p[1].length === 1 || TWO.includes(p[1])) ? p[1] : p[0];
   if (!one || p.length > 2 || one.length > 4) return '';
