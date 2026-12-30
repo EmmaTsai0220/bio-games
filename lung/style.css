@@ -1,0 +1,53 @@
+/* 配色沿用「轉大人任務」。一個畫面看完：平板橫放左右並排，直放與手機上下排 */
+:root{--ink:#2a2238;--paper:#fff8ec;--paper2:#f3e6cf;--coral:#ff6b4a;--ok:#1f7f5b;--no:#c23636;color-scheme:light}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--paper);color:var(--ink);font:500 17px/1.6 "Noto Sans TC",system-ui,sans-serif;-webkit-tap-highlight-color:transparent}
+button{font:inherit;color:inherit;cursor:pointer;touch-action:manipulation}
+button:focus-visible{outline:3px solid #3b7ddd;outline-offset:2px}
+main{height:100dvh;min-height:600px;max-width:1180px;margin:auto;padding:16px 24px;display:grid;gap:12px 32px;
+  grid-template:"h h" auto "m p" minmax(0,1fr) "c p" auto / minmax(0,1.15fr) minmax(0,1fr)}
+h1{grid-area:h;margin:0;font-size:26px;line-height:1.3;font-weight:900}
+#model{grid-area:m;min-height:0}
+.chest{display:block;width:100%;height:100%}
+#ctrl{grid-area:c;display:flex;gap:16px;justify-content:center;padding-bottom:6px}
+#panel{grid-area:p;align-self:center}
+.btn{min-height:52px;padding:8px 28px;border:3px solid var(--ink);border-radius:8px;background:#fff;font-weight:900;font-size:19px;box-shadow:0 4px 0 var(--ink)}
+.btn:active{transform:translateY(3px);box-shadow:0 1px 0 var(--ink)}
+#ctrl .btn{flex:0 1 160px}
+#ctrl .btn[aria-pressed=true],#check{background:var(--coral);color:var(--ink)}
+.start{font-size:21px;font-weight:700;margin:0;text-align:center}
+#panel h2{margin:0 0 12px;font-size:21px;line-height:1.4;font-weight:900}
+#panel ul{list-style:none;margin:0;padding:0;display:grid;gap:10px}
+#panel li{display:grid;grid-template-columns:4.6em 1fr 1fr;gap:10px;align-items:center;font-weight:700}
+.pill{min-height:46px;padding:4px 8px;border:2px solid var(--ink);border-radius:8px;background:#fff;font-weight:700}
+.pill[aria-pressed=true]{background:#ffd27a}
+.pill:disabled{cursor:default;color:var(--ink)}
+.pill.right{background:#bfe8d5;border-color:var(--ok)}
+.pill.wrong{background:#ffd3cd;border-color:var(--no);text-decoration:line-through}
+#foot{min-height:88px;margin-top:14px;display:grid;align-content:center}
+#foot p{margin:0}#foot .btn{justify-self:center}
+.ok{color:var(--ok)}.no{color:var(--no)}
+/* 胸腔圖 */
+.chest .rb-o{fill:none;stroke:#8a7458;stroke-width:9;stroke-linecap:round}
+.chest .rb-i{fill:none;stroke:#f7ecd8;stroke-width:5.5;stroke-linecap:round}
+.chest .rb-c{fill:none;stroke:#cfe3e6;stroke-width:5;stroke-linecap:round;opacity:.9}
+.chest .air-p{fill:#4aa3ff;stroke:#fff;stroke-width:1}
+.chest .ribs{opacity:.93}
+.chest .ctl{font-size:16px;font-weight:700;fill:var(--ink)}
+@media(orientation:portrait),(max-width:700px){
+  main{grid-template:"h" auto "m" minmax(0,1fr) "c" auto "p" auto / minmax(0,1fr);max-width:720px}
+  #panel{min-height:400px;display:grid;align-content:center}
+}
+@media(max-width:600px){
+  body{font-size:16px}
+  main{padding:8px 14px;gap:8px;min-height:740px}
+  h1{font-size:20px}
+  .btn{min-height:46px;font-size:17px}
+  #panel{min-height:332px}
+  #panel h2{font-size:18px;margin-bottom:6px}#panel ul{gap:5px}
+  .pill{min-height:42px}#foot{min-height:76px;margin-top:6px;line-height:1.5}
+}
+.pbt{font-size:13px;font-weight:700;fill:#2a2238}
+.pbv{font-size:17px;font-weight:900;fill:#2a2238}
+.pfl{font-size:15px;font-weight:900;fill:#2a2238;paint-order:stroke;stroke:#fff;stroke-width:4px}
+.pht{font-size:15px;font-weight:900;fill:#2a2238}
