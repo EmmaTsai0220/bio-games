@@ -90,10 +90,10 @@
 </main>
 
 <script src="../shared/cloud.js"></script>
-<script src="../home/data.js?v=1230g"></script>
+<script src="../home/data.js?v=1230h"></script>
 <script type="module">
 // 有新版時自動換成新版；如果回覆寫到一半，就先提醒、不重新載入。改這個檔案時，PAGE_V 要跟著改
-const PAGE_V = '1230g';
+const PAGE_V = '1230h';
 async function checkNew() {
   try { const v = /PAGE_V = '(\w+)'/.exec(await (await fetch(location.pathname + '?t=' + Date.now(), { cache: 'no-store' })).text())?.[1];
     if (!v || v === PAGE_V || new URLSearchParams(location.search).get('v') === v) return;
@@ -141,12 +141,12 @@ const from = x => `<b>${esc(x.name) || '（沒有姓名）'}</b> <span class="mu
 // 這個時間以前送出的回報，當時跟學生說「只有老師看得到」，公開前要再確認一次
 const OPEN_FROM = Date.parse('2026-12-30T14:52:05Z');
 const canOpen = x => !x.at || x.at.toMillis() >= OPEN_FROM;
-// 匿名編號：公開時才給，每則都用新的號碼，所以看不出哪幾則是同一個人寫的
+// 匿名編號：現在留言一律顯示姓氏，只有以前選匿名的留言還會用到。公開時才給，每則都用新的號碼，所以看不出哪幾則是同一個人寫的
 let anonNo = 1; const anon = () => '匿名' + anonNo;
 const fbItem = x => { const handled = x.done || x.status, open = canOpen(x);
   return `<div class="item ${handled ? '' : 'new'}" data-id="${x.id}">${from(x)}<div>${x.pub ? '已公開' : handled ? '不公開' : '等你決定'}　<span class="muted">遊戲：${esc(GAMES[x.game]?.name || x.game)}</span></div><p>${esc(x.text)}</p>
     ${open || x.pub ? '' : '<div class="muted">這則是改版前送出的，當時跟同學說只有老師看得到。要公開的話，請先確定同學同意。</div>'}
-    <label for="n-${x.id}">公開時的名字</label><input id="n-${x.id}" maxlength="20" value="${esc(x.pub ? x.pub.name : surname(x.name) || anon())}">
+    <label for="n-${x.id}">公開時的名字</label><input id="n-${x.id}" maxlength="20" value="${esc(x.pub ? x.pub.name : surname(x.name) || '同學')}">
     <label for="r-${x.id}" style="margin-top:10px">你的回覆（可以不寫，寫了就會寄信）</label><textarea id="r-${x.id}" rows="2" maxlength="200">${esc(x.reply || '')}</textarea>
     ${x.reply ? `<div class="muted">${x.mailed === x.reply ? '✓ 這個回覆已經寄給同學' : `這個回覆還沒寄出。<a target="_blank" rel="noopener" href="${esc(composeUrl(x))}">用 Gmail 自己寄</a>（內容已經填好），或按 <button class="sm ghost" data-act="mail">再寄一次</button>`}</div>` : ''}
     <div class="bar">${x.pub ? '<button class="sm" data-act="fbPub">儲存回覆</button><button class="sm ghost" data-act="fbHide">取消公開</button>' : `<button class="sm" data-act="fbPub">公開</button><button class="sm ghost" data-act="fbHide">${handled ? '儲存回覆' : '不公開'}</button>`}<button class="sm ghost" data-act="delFb">刪除</button></div></div>`; };
@@ -173,7 +173,7 @@ async function saveReport(x, act) {
   const id = x.id, reply = $('#r-' + id).value.trim(), needMail = !!reply && x.mailed !== reply, ref = F.doc(db, 'feedback', id);
   let token = null, why = '';
   if (needMail) try { token = await mailToken(); } catch (e) { why = { 'auth/popup-closed-by-user': '同意視窗關掉了', 'auth/popup-blocked': '瀏覽器擋住了同意視窗', 'auth/user-mismatch': '選到的不是老師帳號' }[e.code] || e.message; }
-  if (act === 'fbPub') { const b = F.writeBatch(db), name = $('#n-' + id).value.trim() || anon();
+  if (act === 'fbPub') { const b = F.writeBatch(db), name = $('#n-' + id).value.trim() || '同學';
     b.set(F.doc(db, 'board', id), { text: x.text, name, reply, game: x.game, at: x.at });
     b.update(ref, { status: 'public', done: true, reply }); await b.commit(); }
   else if (act === 'fbHide') { const b = F.writeBatch(db); if (x.pub) b.delete(F.doc(db, 'board', id)); b.update(ref, { status: 'hidden', done: true, reply }); await b.commit(); }
@@ -202,8 +202,8 @@ async function loadTalk() {
   $('#badge').hidden = !n; $('#badge').textContent = n;
   const restore = keepDrafts();   // 其他則寫到一半的回覆不要不見
   $('#fbList').innerHTML = talk.feedback.map(fbItem).join('') || '<p class="muted">還沒有回報</p>';
-  $('#noteList').innerHTML = talk.notes.map(x => `<div class="item ${x.status ? '' : 'new'}" data-id="${x.id}">${from(x)}<div>${x.pub ? `已公開，${x.pub.likes} 個愛心` : x.status === 'hidden' ? '不公開' : '等你決定'}　<span class="muted">學生選擇${x.show ? '顯示姓氏' : '不顯示姓氏'}</span></div><p>${esc(x.text)}</p>
-    <label for="n-${x.id}">公開時的名字</label><input id="n-${x.id}" maxlength="20" value="${esc(x.pub ? x.pub.name : x.show && surname(x.name) || anon())}">
+  $('#noteList').innerHTML = talk.notes.map(x => `<div class="item ${x.status ? '' : 'new'}" data-id="${x.id}">${from(x)}<div>${x.pub ? `已公開，${x.pub.likes} 個愛心` : x.status === 'hidden' ? '不公開' : '等你決定'}　<span class="muted">${x.show ? '' : '這位同學當時選擇匿名'}</span></div><p>${esc(x.text)}</p>
+    <label for="n-${x.id}">公開時的名字</label><input id="n-${x.id}" maxlength="20" value="${esc(x.pub ? x.pub.name : x.show ? surname(x.name) || '同學' : anon())}">
     <label for="r-${x.id}" style="margin-top:10px">你的回覆（可以不寫）</label><textarea id="r-${x.id}" rows="2" maxlength="200">${esc(x.pub?.reply || '')}</textarea>
     <div class="bar">${x.pub ? '<button class="sm" data-act="pub">儲存修改</button><button class="sm ghost" data-act="hide">取消公開</button>' : `<button class="sm" data-act="pub">公開</button>${x.status ? '' : '<button class="sm ghost" data-act="hide">不公開</button>'}`}<button class="sm ghost" data-act="delNote">刪除</button></div></div>`).join('') || '<p class="muted">還沒有留言</p>';
   restore();
@@ -225,7 +225,7 @@ $('#talk').onclick = async e => {
     if (act === 'fbPub' || act === 'fbHide' || act === 'mail') note = await saveReport(talk.feedback.find(f => f.id === id), act);
     if (act === 'delFb') { const b = F.writeBatch(db); b.delete(ref('board')); b.delete(ref('feedback')); await b.commit(); }
     if (act === 'pub') {
-      const name = $('#n-' + id).value.trim() || anon(), reply = $('#r-' + id).value.trim();
+      const name = $('#n-' + id).value.trim() || '同學', reply = $('#r-' + id).value.trim();
       if (x.pub) await F.updateDoc(ref('board'), { name, reply });
       else { const b = F.writeBatch(db); b.set(ref('board'), { text: x.text, name, reply, likes: 0, at: x.at }); b.update(ref('notes'), { status: 'public' }); await b.commit(); }
     }

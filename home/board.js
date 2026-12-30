@@ -45,7 +45,7 @@ window.Board = (() => {
     page = Math.max(0, Math.min(page, Math.ceil(notes.length / PAGE) - 1));
     el.innerHTML = notes.length ? notes.slice(page * PAGE, page * PAGE + PAGE).map(note).join('') + pager(notes.length, PAGE) : '<p>還沒有留言，來當第一個吧！</p>'; el.innerHTML += teacherLink; };
   const drawBoard = () => {
-    box.innerHTML = `<div class="board"><div class="notes"><p>讀取留言中…</p></div>${user ? `<form>${me()}<label for="bt">想說的話</label><textarea id="bt" rows="3" maxlength="100" required placeholder="最多 100 個字，請不要寫出同學的名字"></textarea><fieldset><legend>公開時要顯示姓氏嗎？</legend><label class="pick"><input type="radio" name="who" value="hide" checked>不顯示，寫成「匿名＋編號」</label><label class="pick"><input type="radio" name="who" value="show">${surname(claims.name) ? `顯示「${esc(surname(claims.name))}」` : '顯示姓氏（由老師填寫）'}</label></fieldset><button class="play">送出留言</button><output></output><p>不管選哪一個，老師都看得到你的完整姓名。老師看過之後，留言才會公開。</p></form>` : loginBox('登入後就能留言和按愛心。')}</div>`;
+    box.innerHTML = `<div class="board"><div class="notes"><p>讀取留言中…</p></div>${user ? `<form>${me()}<label for="bt">想說的話</label><textarea id="bt" rows="3" maxlength="100" required placeholder="最多 100 個字，請不要寫出同學的名字"></textarea><p>公開時會顯示${surname(claims.name) ? `「${esc(surname(claims.name))}」` : '你的姓氏'}，不會顯示全名。</p><button class="play">送出留言</button><output></output><p>老師看得到你的完整姓名。老師看過之後，留言才會公開。</p></form>` : loginBox('登入後就能留言和按愛心。')}</div>`;
     if (notes) drawList();
   };
   const loadNotes = async () => { const { F, db } = fb;
@@ -73,7 +73,7 @@ window.Board = (() => {
     const who = { uid: user.uid, name: claims.name || '', email: claims.email, text, at: F.serverTimestamp() };
     try {
       if (tab === 'feedback') await F.addDoc(F.collection(db, 'feedback'), { ...who, game: f.querySelector('#fg').value });
-      else await F.addDoc(F.collection(db, 'notes'), { ...who, show: f.elements.who.value === 'show' });
+      else await F.addDoc(F.collection(db, 'notes'), { ...who, show: true });
       area.value = ''; out.textContent = tab === 'feedback' ? '收到了，謝謝你告訴老師！老師看過之後就會公開。' : '收到了！老師看過之後就會公開。';
     } catch (e) { console.warn(e); out.textContent = '沒有送出成功，請檢查網路後再試一次。你寫的內容還在。'; }
     btn.disabled = false; };
