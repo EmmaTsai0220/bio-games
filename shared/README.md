@@ -39,6 +39,7 @@ BioCloud.showBoard({ title: '○○排行榜', unit: '分' });
 - 遊戲、章節、標籤都在 `home/data.js`；各章粉筆畫在 `home/img/chalk/`（檔名是章節代號加 -main、-side、-top）。新增遊戲：在 `GAMES` 加一筆，封面放 `home/img/`（4:3），再把代號加進 `CHAPTERS`。
 - 留言、愛心、問題回報在 `home/board.js`，要用 Google 帳號登入（Firebase 要開啟 Google 登入，老師頁也是用這個）。
 - 改了 `home/` 的檔案，`index.html` 裡的 `?v=` 也要跟著改，學生才會拿到新版。
+- 改了 `teacher/index.html`，裡面的 `PAGE_V` 也要跟著改，開著的老師頁才會自動換成新版。
 
 ## 存了什麼
 - `notes`：學生送來的留言（Google 姓名、Email、內容），只有老師看得到
