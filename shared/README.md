@@ -37,13 +37,14 @@ BioCloud.showBoard({ title: '○○排行榜', unit: '分' });
 
 ## 入口網頁
 - 遊戲、章節、標籤都在 `home/data.js`；各章粉筆畫在 `home/img/chalk/`（檔名是章節代號加 -main、-side、-top）。新增遊戲：在 `GAMES` 加一筆，封面放 `home/img/`（4:3），再把代號加進 `CHAPTERS`。
-- 留言、愛心、回饋在 `home/board.js`，要用 Google 帳號登入（Firebase 要開啟 Google 登入，老師頁也是用這個）。
+- 留言、愛心、問題回報在 `home/board.js`，要用 Google 帳號登入（Firebase 要開啟 Google 登入，老師頁也是用這個）。
 - 改了 `home/` 的檔案，`index.html` 裡的 `?v=` 也要跟著改，學生才會拿到新版。
 
 ## 存了什麼
 - `notes`：學生送來的留言（Google 姓名、Email、內容），只有老師看得到
 - `board`：老師按「公開」後的留言，只有內容、公開的名字、老師回覆和愛心數
-- `feedback`：問題回饋，只有老師看得到
+- `feedback`：學生送來的問題回報，含完整姓名與 Email，只有老師看得到。老師按「公開」後，內容、姓氏與回覆會複製到 `board`（多一個 `game` 欄位，用來和留言分開）
+- 老師寫回覆時，老師頁會用老師自己的 Gmail 寄信給學生。Google Cloud 專案要先開啟 Gmail API；沒開或沒同意時，可以改按「用 Gmail 自己寄」
 - `students/{學校_班級_座號}`：學校、班級、年級、座號、姓氏
 - `students/{…}/saves/{遊戲}`：遊戲進度
 - `scores/{遊戲}__{學校_班級_座號}`：排行榜分數，顯示為「班級 - 姓氏同學」
