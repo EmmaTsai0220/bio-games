@@ -1401,11 +1401,11 @@ function driveRun(d) {
       } else if (ev && ev.kind === 'car') { // 前車突然煞車
         ev.z += ev.cv * dt; const ahead = ev.z - dist;
         if (ev.st === 'go' && (ahead < 22 || t - ev.ts > 7)) { ev.st = 'brake'; ev.t0 = t; if (tired) lidPlan = t + .05; }
-        if (ev.st === 'brake') { ev.cv = Math.max(0, ev.cv - 9 * dt); if (ev.cv === 0) { ev.stopT = ev.stopT || t; if (t - ev.stopT > 1.6) ev.st = 'away'; } }
-        if (ev.st === 'away') ev.cv = Math.min(15, ev.cv + 5 * dt);
+        if (ev.st === 'brake') { ev.cv = Math.max(0, ev.cv - 9 * dt); if (ev.cv === 0) { ev.stopT = ev.stopT || t; if (t - ev.stopT > 1.2) { ev.st = 'away'; ev.awayT = t; } } }
+        if (ev.st === 'away') ev.cv = Math.min(26, ev.cv + 12 * dt); // 前車開走：比玩家最高速快，不用一直跟在後面
         if (ev.st !== 'go' && ev.rt == null && inp.brake && bDown >= ev.t0) { ev.rt = t - ev.t0; rts.push(ev.rt); say(`反應時間 ${ev.rt.toFixed(2)} 秒`, 'ok'); }
         if (ahead < 2.6 && Math.abs(x) < 1.5 && !ev.hit) { ev.hit = true; st.hit++; v = Math.min(v, ev.cv); say('追撞前車了！要保持安全距離。', 'no'); }
-        if ((ev.st === 'away' && ahead > 45) || ahead < -8) { if (ev.rt == null) { ev.rt = 1.5; rts.push(ev.rt); } ev = null; nextAt = dist + 16 + Math.random() * 16; }
+        if ((ev.st === 'away' && (ahead > 30 || t - ev.awayT > 3.5)) || ahead < -8) { if (ev.rt == null) { ev.rt = 1.5; rts.push(ev.rt); } ev = null; nextAt = dist + 16 + Math.random() * 16; }
       }
       if (!ev && !plan.length && endAt == null) endAt = t + 2.5;
       if (tired) { if (t >= lidPlan) { lid = Math.min(1, lid + dt * 2.2); if (lid >= 1 && t - lidPlan > .9) lidPlan = t + 4 + Math.random() * 3; } else lid = Math.max(0, lid - dt * 3); lidT.style.height = lidB.style.height = lid * 50 + '%'; }
