@@ -85,3 +85,9 @@ cite time{opacity:.85}.note{display:flex;align-items:center;gap:12px}.note>div{f
 @media(max-width:1000px){.volname{padding-left:16px}header{gap:10px}h1{font-size:30px;letter-spacing:0}.vols{gap:6px}.vols a{padding:0 10px;font-size:18px}}
 @media(max-width:640px){.volname{display:none}.vols{flex-wrap:wrap}}
 .notes .fold{-webkit-line-clamp:2}
+/* 沒有左邊章節的頁面 */
+.wide{grid-template-columns:1fr!important}.wide header{grid-column:1}.wide main{padding:0 26px 16px;position:relative}
+.wide .ways,.wide .mini{gap:20px}.wide .side{position:absolute;right:30px;bottom:40px;width:190px}
+@media(max-width:1130px){.wide .panel{max-width:none}.wide main>.side{display:none}}
+@media(min-width:641px) and (max-width:1000px){.wide .ways,.wide .mini{grid-template-columns:1fr 1fr}.wide .board{grid-template-columns:1.1fr 1fr}.wide .way{min-height:190px}.wide .way i{margin-top:auto}}
+@media(max-width:640px){.wide main{padding:6px 16px 24px}}
