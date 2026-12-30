@@ -50,6 +50,9 @@ window.Board = (() => {
   };
   const loadNotes = async () => { const { F, db } = fb;
     const s = await F.getDocs(F.query(F.collection(db, 'board'), F.orderBy('at', 'desc'), F.limit(200))), all = s.docs.map(d => ({ id: d.id, ...d.data() }));
+    // 老師頁還沒改到的舊名稱「一位同學」，先用同樣的算法顯示成匿名＋編號
+    let no = 1 + Math.max(0, ...all.map(n => +(/^匿名(\d+)$/.exec(n.name)?.[1] || 0)));
+    [...all].reverse().forEach(n => { if (n.name === '一位同學') n.name = '匿名' + no++; });
     notes = all.filter(n => !n.game); reports = all.filter(n => n.game); };
   const loadLikes = async () => { if (!user || !notes) return; const { F, db } = fb, uid = user.uid;
     const show = notes.slice(page * PAGE, page * PAGE + PAGE).filter(n => !(n.id in liked));
