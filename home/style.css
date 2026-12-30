@@ -15,7 +15,7 @@ h1,h2,.side{font-family:Iansui,Huninn,"Noto Sans TC",sans-serif}
 .side{display:flex;flex-direction:column;gap:10px;padding:6px 0 14px}
 .side a{width:208px;min-height:58px;padding:7px 14px 7px 26px;border-radius:0 12px 12px 0;background:#173a2dd9;color:#f8f5ea;font-size:21px;line-height:1.3;display:flex;flex-direction:column;justify-content:center}
 .side small{font-size:17px;white-space:nowrap}.side [aria-current]{width:230px}
-.side a:last-child{margin-top:auto}
+
 main{padding:0 26px 16px 14px;display:flex;flex-direction:column}
 h2{font-size:34px;line-height:1.25;color:#ffe37d;white-space:nowrap;flex:none}h2 small{display:block;font-size:20px;color:#f8f5ea}
 /* 粉筆畫 */
@@ -77,3 +77,11 @@ blockquote p,.reply p{white-space:pre-wrap;overflow-wrap:anywhere}.warn{color:#8
 @media(min-width:641px){.many{gap:12px 16px}.many .row{padding:9px;gap:13px}.many .row img{width:116px;height:92px}.many .row h3{font-size:20px}.many .row p{font-size:16px;line-height:1.3}}
 @media(min-width:641px) and (max-width:1000px) and (orientation:portrait){.many{gap:10px}.many .row{padding:7px 9px}.many .row img{height:80px}}
 @media(max-height:760px){.panel{min-height:490px}}
+.fold{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;overflow:hidden}.open .fold{display:block}
+.tlink a{display:inline-flex;align-items:center;font-size:16px;padding:0}
+cite time{opacity:.85}.note{display:flex;align-items:center;gap:12px}.note>div{flex:1}.note .like{flex:none;flex-direction:column;gap:0;padding:0 4px;min-width:44px}
+.volname{color:#ffe37d;font-size:24px;line-height:1.2;padding:4px 0 2px 26px}
+@media(max-width:1100px){.vols{gap:8px}.vols a{padding:0 14px;font-size:19px}}
+@media(max-width:1000px){.volname{padding-left:16px}header{gap:10px}h1{font-size:30px;letter-spacing:0}.vols{gap:6px}.vols a{padding:0 10px;font-size:18px}}
+@media(max-width:640px){.volname{display:none}.vols{flex-wrap:wrap}}
+.notes .fold{-webkit-line-clamp:2}

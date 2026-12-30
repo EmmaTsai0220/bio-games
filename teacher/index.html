@@ -17,6 +17,7 @@
   button{font-size:16px;padding:9px 14px;border-radius:8px;border:0;background:#2f6fed;color:#fff;cursor:pointer}
   button.ghost{background:#fff;color:#2f6fed;border:2px solid #2f6fed}
   button.danger{background:#c62828}
+  button:disabled{opacity:.5}
   button.sm{font-size:14px;padding:5px 10px}
   table{width:100%;border-collapse:collapse;font-size:16px}
   th,td{padding:8px;border-bottom:1px solid #eef1f6;text-align:left}
@@ -37,18 +38,24 @@
 <main>
   <div class="card" id="loginCard">
     <p>請用老師的 Google 帳號登入。只有安全規則裡設定的老師帳號才能看到學生資料。</p>
-    <button id="in">用 Google 登入</button>
+    <button id="in" disabled>用 Google 登入</button>
+  </div>
+
+  <div class="card" id="wrong" hidden>
+    <h3 style="margin-top:0">這個帳號不是老師帳號</h3>
+    <p>你現在登入的是 <b id="wrongMe"></b>，看不到成績、回報和留言。請換成有老師權限的 Google 帳號。</p>
+    <button id="swap">換一個帳號登入</button>
   </div>
 
   <div class="tabs" id="tabs" hidden>
     <button data-tab="panel" aria-pressed="true">學生成績</button>
-    <button data-tab="talk" aria-pressed="false">回饋與留言 <span class="badge" id="badge" hidden></span></button>
+    <button data-tab="talk" aria-pressed="false">回報與留言 <span class="badge" id="badge" hidden></span></button>
   </div>
 
   <div id="talk" hidden>
     <p id="bmsg"></p>
-    <div class="card"><h3 style="margin-top:0">問題回饋</h3><div id="fbList"></div></div>
-    <div class="card"><h3 style="margin-top:0">留言</h3><p class="muted">按「公開」之後，留言才會出現在入口網頁。Email 和下面的真實姓名不會公開，大家只會看到「公開時的名字」。</p><div id="noteList"></div></div>
+    <div class="card"><h3 style="margin-top:0">問題回報</h3><p class="muted">按「公開」之後，大家會在入口網頁看到回報、姓氏和你的回覆；完整姓名和 Email 不會公開。<b>只要有寫新的回覆，按「公開」「不公開」或「儲存」時，都會同時寄信給這位同學。</b>第一次寄信時，Google 會跳出視窗請你同意。</p><div id="fbList"></div></div>
+    <div class="card"><h3 style="margin-top:0">留言</h3><p class="muted">按「公開」之後，留言才會出現在入口網頁。Email 和完整姓名不會公開，大家只會看到「公開時的名字」，預設只寫姓氏。</p><div id="noteList"></div></div>
   </div>
 
   <div id="panel" hidden>
@@ -82,7 +89,7 @@
 </main>
 
 <script src="../shared/cloud.js"></script>
-<script src="../home/data.js?v=1229"></script>
+<script src="../home/data.js?v=1230e"></script>
 <script type="module">
 const C = window.BioCloud.config;
 const RANK_GAMES = [['neuro', '神經遊樂園', true], ['clinic2', '怪病診療室', true], ['growth', '人體 RPG：轉大人任務', false]];
@@ -97,16 +104,18 @@ let last = null;
 $('#school').innerHTML = C.schools.map(s => `<option value="${s.id}">${s.name}</option>`).join('');
 $('#game').innerHTML = RANK_GAMES.map(g => `<option value="${g[0]}">${g[1]}</option>`).join('');
 
-$('#in').onclick = () => U.signInWithPopup(auth, new U.GoogleAuthProvider()).catch(e => alert('登入失敗：' + e.message));
+const signIn = () => { const g = new U.GoogleAuthProvider(); g.setCustomParameters({ prompt: 'select_account' }); return U.signInWithPopup(auth, g).catch(e => alert('登入失敗：' + e.message)); };
+$('#in').onclick = $('#swap').onclick = signIn;
+$('#in').disabled = false;   // 程式載好才能按
 $('#out').onclick = () => U.signOut(auth);
 U.onAuthStateChanged(auth, u => {
   const ok = u && !u.isAnonymous;
-  $('#loginCard').hidden = ok; $('#tabs').hidden = !ok; $('#out').hidden = !ok;
-  if (ok) { openTab('panel'); loadTalk(); } else { $('#panel').hidden = $('#talk').hidden = true; $('#fbList').innerHTML = $('#noteList').innerHTML = ''; }
+  $('#wrong').hidden = true; $('#loginCard').hidden = ok; $('#tabs').hidden = !ok; $('#out').hidden = !ok;
+  if (ok) { openTab(location.hash === '#talk' ? 'talk' : 'panel'); loadTalk(); } else { $('#panel').hidden = $('#talk').hidden = true; $('#fbList').innerHTML = $('#noteList').innerHTML = ''; }
   $('#me').textContent = ok ? u.email : '';
 });
 
-/* ---------- 回饋與留言 ---------- */
+/* ---------- 回報與留言 ---------- */
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 function openTab(t) {
   $('#panel').hidden = t !== 'panel'; $('#talk').hidden = t !== 'talk';
@@ -115,25 +124,76 @@ function openTab(t) {
 $('#tabs').onclick = e => { const b = e.target.closest('button'); if (!b) return; openTab(b.dataset.tab); if (b.dataset.tab === 'talk') loadTalk(); };
 
 let talk = { feedback: [], notes: [] };
-const from = x => `<b>${esc(x.name) || '（沒有姓名）'}</b> <span class="muted">${esc(x.email)}　${fmt(x.at?.toMillis())}</span>`;
+const keepDrafts = () => { const d = [...document.querySelectorAll('#talk textarea')].filter(a => a.value !== a.defaultValue).map(a => [a.id, a.value]); return () => d.forEach(([id, v]) => { const a = document.getElementById(id); if (a) a.value = v; }); };
+const from = x => `<b>${esc(x.name) || '（沒有姓名）'}</b> <span class="muted">${esc(x.email)}　${when(x.at)}</span>`;
+// 這個時間以前送出的回報，當時跟學生說「只有老師看得到」，所以不能公開，只能回信
+const OPEN_FROM = Date.parse('2026-12-30T14:52:05Z');
+const canOpen = x => !x.at || x.at.toMillis() >= OPEN_FROM;
+// 匿名編號：公開時才給，每則都用新的號碼，所以看不出哪幾則是同一個人寫的
+let anonNo = 1; const anon = () => '匿名' + anonNo;
+const fbItem = x => { const handled = x.done || x.status, open = canOpen(x);
+  return `<div class="item ${handled ? '' : 'new'}" data-id="${x.id}">${from(x)}<div>${x.pub ? '已公開' : handled ? '不公開' : '等你決定'}　<span class="muted">遊戲：${esc(GAMES[x.game]?.name || x.game)}</span></div><p>${esc(x.text)}</p>
+    ${open ? `<label for="n-${x.id}">公開時的名字</label><input id="n-${x.id}" maxlength="20" value="${esc(x.pub ? x.pub.name : surname(x.name) || anon())}">` : '<div class="muted">這則是在回報改成公開之前送出的，當時跟同學說只有老師看得到，所以不能公開，但可以回信。</div>'}
+    <label for="r-${x.id}" style="margin-top:10px">你的回覆（可以不寫，寫了就會寄信）</label><textarea id="r-${x.id}" rows="2" maxlength="200">${esc(x.reply || '')}</textarea>
+    ${x.reply ? `<div class="muted">${x.mailed === x.reply ? '✓ 這個回覆已經寄給同學' : `這個回覆還沒寄出。<a target="_blank" rel="noopener" href="${esc(composeUrl(x))}">用 Gmail 自己寄</a>（內容已經填好），或按 <button class="sm ghost" data-act="mail">再寄一次</button>`}</div>` : ''}
+    <div class="bar">${x.pub ? '<button class="sm" data-act="fbPub">儲存</button><button class="sm ghost" data-act="fbHide">取消公開</button>' : `${open ? '<button class="sm" data-act="fbPub">公開</button>' : ''}<button class="sm ghost" data-act="fbHide">${handled ? '儲存' : open ? '不公開' : '儲存，標示為已處理'}</button>`}<button class="sm ghost" data-act="delFb">刪除</button></div></div>`; };
+
+/* 寄信：用老師自己的 Gmail 寄。只要「寄信」這一項權限，通行碼只放在記憶體，關掉網頁就沒了 */
+let mailKey = null;
+async function mailToken() {
+  if (mailKey && mailKey.until > Date.now()) return mailKey.token;
+  const g = new U.GoogleAuthProvider(); g.addScope('https://www.googleapis.com/auth/gmail.send'); g.setCustomParameters({ login_hint: auth.currentUser.email });
+  const token = U.GoogleAuthProvider.credentialFromResult(await U.reauthenticateWithPopup(auth.currentUser, g)).accessToken;
+  mailKey = { token, until: Date.now() + 50 * 60e3 }; return token;
+}
+const letter = x => ({ subject: `Emma老師回覆了你的問題回報：${GAMES[x.game]?.name || '生物遊戲'}`,
+  body: `同學你好：\n\n謝謝你回報問題！\n\n你寫的是：\n${x.text}\n\nEmma老師的回覆：\n${x.reply}\n\n${SITE}\n${new URL('../', location.href).href}` });
+const composeUrl = x => { const l = letter(x); return 'https://mail.google.com/mail/?' + new URLSearchParams({ view: 'cm', fs: 1, to: x.email, su: l.subject, body: l.body }); };
+const b64 = s => btoa(String.fromCharCode(...new TextEncoder().encode(s)));
+async function sendMail(token, x) {
+  const l = letter(x), raw = [`To: ${String(x.email).replace(/[\r\n,;]/g, '')}`, `Subject: =?UTF-8?B?${b64(l.subject)}?=`, 'MIME-Version: 1.0', 'Content-Type: text/plain; charset=UTF-8', 'Content-Transfer-Encoding: base64', '', b64(l.body).replace(/.{76}/g, '$&\r\n')].join('\r\n');
+  const r = await fetch('https://gmail.googleapis.com/gmail/v1/users/me/messages/send', { method: 'POST', headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' }, body: JSON.stringify({ raw: btoa(raw).replace(/\+/g, '-').replace(/\//g, '_') }) });
+  if (!r.ok) { const t = await r.text(); if (r.status === 401) mailKey = null; throw Error(/SERVICE_DISABLED|accessNotConfigured/.test(t) ? '還沒有開啟 Gmail API' : /insufficient/i.test(t) ? '沒有勾選寄信的權限，請重新整理後再試一次' : 'Gmail 沒有接受（' + r.status + '）'); }
+}
+// 儲存回報的處理結果。先拿寄信同意（視窗要在按鈕按下時馬上開，才不會被瀏覽器擋住），再存檔、寄信
+async function saveReport(x, act) {
+  const id = x.id, reply = $('#r-' + id).value.trim(), needMail = !!reply && x.mailed !== reply, ref = F.doc(db, 'feedback', id);
+  let token = null, why = '';
+  if (needMail) try { token = await mailToken(); } catch (e) { why = { 'auth/popup-closed-by-user': '同意視窗關掉了', 'auth/popup-blocked': '瀏覽器擋住了同意視窗', 'auth/user-mismatch': '選到的不是老師帳號' }[e.code] || e.message; }
+  if (act === 'fbPub') { const b = F.writeBatch(db), name = $('#n-' + id).value.trim() || anon();
+    b.set(F.doc(db, 'board', id), { text: x.text, name, reply, game: x.game, at: x.at });
+    b.update(ref, { status: 'public', done: true, reply }); await b.commit(); }
+  else if (act === 'fbHide') { const b = F.writeBatch(db); if (x.pub) b.delete(F.doc(db, 'board', id)); b.update(ref, { status: 'hidden', done: true, reply }); await b.commit(); }
+  if (!needMail) return '';
+  if (token) try { await sendMail(token, { ...x, reply }); } catch (e) { why = e.message; }
+  if (why) return '回覆已經存好了，但信沒有寄出：' + why + '。可以按那則回報下面的「用 Gmail 自己寄」。';
+  await F.updateDoc(ref, { mailed: reply }); return '';
+}
 async function loadTalk() {
   try {
-    const get = c => F.getDocs(F.query(F.collection(db, c), F.orderBy('at', 'desc'), F.limit(100))).then(s => s.docs.map(d => ({ id: d.id, ...d.data() })));
+    const get = c => F.getDocs(F.query(F.collection(db, c), F.orderBy('at', 'desc'), F.limit(c === 'board' ? 300 : 100))).then(s => s.docs.map(d => ({ id: d.id, ...d.data() })));
     const [feedback, notes, board] = await Promise.all([get('feedback'), get('notes'), get('board')]);
     const pub = Object.fromEntries(board.map(b => [b.id, b]));
-    notes.forEach(n => n.pub = pub[n.id]);
+    anonNo = 1 + Math.max(0, ...board.map(b => +(/^匿名(\d+)$/.exec(b.name)?.[1] || 0)));
+    // 以前公開過的留言：完整姓名改成只有姓氏，「一位同學」改成匿名＋編號
+    for (const n of notes.slice().reverse()) { const p = pub[n.id]; if (!p) continue;
+      const name = p.name === '一位同學' ? '' : n.name && p.name === n.name ? surname(n.name) : null;
+      if (name !== null) { p.name = name || anon(); if (!name) anonNo++; await F.updateDoc(F.doc(db, 'board', n.id), { name: p.name }); } }
+    [...notes, ...feedback].forEach(n => n.pub = pub[n.id]);
     const first = f => (a, b) => f(b) - f(a);           // 還沒處理的排前面
-    talk = { feedback: feedback.sort(first(x => !x.done)), notes: notes.sort(first(x => !x.status)) };
+    talk = { feedback: feedback.sort(first(x => !(x.done || x.status))), notes: notes.sort(first(x => !x.status)) };
     $('#bmsg').textContent = '';
-  } catch (e) { $('#bmsg').textContent = e.code === 'permission-denied' ? '看不到回饋和留言。請確認 Firebase 的安全規則已經更新成最新版，而且是用老師帳號登入。' : '讀取失敗：' + e.message; return; }
-  const n = talk.feedback.filter(x => !x.done).length + talk.notes.filter(x => !x.status).length;
+  } catch (e) { if (e.code === 'permission-denied') { $('#wrong').hidden = false; $('#wrongMe').textContent = auth.currentUser?.email || ''; }
+    $('#bmsg').textContent = e.code === 'permission-denied' ? '看不到回報和留言。' : '讀取失敗：' + e.message; return; }
+  const n = talk.feedback.filter(x => !(x.done || x.status)).length + talk.notes.filter(x => !x.status).length;
   $('#badge').hidden = !n; $('#badge').textContent = n;
-  $('#fbList').innerHTML = talk.feedback.map(x => `<div class="item ${x.done ? '' : 'new'}" data-id="${x.id}">${from(x)}<div>遊戲：${esc(GAMES[x.game]?.name || x.game)}</div><p>${esc(x.text)}</p>
-    <div class="bar">${x.done ? '<span class="muted">已處理</span>' : '<button class="sm" data-act="done">標示為已處理</button>'}<button class="sm ghost" data-act="delFb">刪除</button></div></div>`).join('') || '<p class="muted">還沒有回饋</p>';
-  $('#noteList').innerHTML = talk.notes.map(x => `<div class="item ${x.status ? '' : 'new'}" data-id="${x.id}">${from(x)}<div>${x.pub ? `已公開，${x.pub.likes} 個愛心` : x.status === 'hidden' ? '不公開' : '等你決定'}　<span class="muted">學生選擇${x.show ? '顯示名字' : '不顯示名字'}</span></div><p>${esc(x.text)}</p>
-    <label for="n-${x.id}">公開時的名字</label><input id="n-${x.id}" maxlength="20" value="${esc(x.pub ? x.pub.name : x.show ? x.name : '一位同學')}">
+  const restore = keepDrafts();   // 其他則寫到一半的回覆不要不見
+  $('#fbList').innerHTML = talk.feedback.map(fbItem).join('') || '<p class="muted">還沒有回報</p>';
+  $('#noteList').innerHTML = talk.notes.map(x => `<div class="item ${x.status ? '' : 'new'}" data-id="${x.id}">${from(x)}<div>${x.pub ? `已公開，${x.pub.likes} 個愛心` : x.status === 'hidden' ? '不公開' : '等你決定'}　<span class="muted">學生選擇${x.show ? '顯示姓氏' : '不顯示姓氏'}</span></div><p>${esc(x.text)}</p>
+    <label for="n-${x.id}">公開時的名字</label><input id="n-${x.id}" maxlength="20" value="${esc(x.pub ? x.pub.name : x.show && surname(x.name) || anon())}">
     <label for="r-${x.id}" style="margin-top:10px">你的回覆（可以不寫）</label><textarea id="r-${x.id}" rows="2" maxlength="200">${esc(x.pub?.reply || '')}</textarea>
     <div class="bar">${x.pub ? '<button class="sm" data-act="pub">儲存修改</button><button class="sm ghost" data-act="hide">取消公開</button>' : `<button class="sm" data-act="pub">公開</button>${x.status ? '' : '<button class="sm ghost" data-act="hide">不公開</button>'}`}<button class="sm ghost" data-act="delNote">刪除</button></div></div>`).join('') || '<p class="muted">還沒有留言</p>';
+  restore();
 }
 async function unpublish(id) {
   const likes = await F.getDocs(F.collection(db, 'board', id, 'likes'));
@@ -147,16 +207,17 @@ $('#talk').onclick = async e => {
   if (act === 'hide' && x.pub && !confirm('取消公開後，這則留言的愛心也會清掉。確定嗎？')) return;
   e.target.disabled = true;
   try {
-    if (act === 'done') await F.updateDoc(ref('feedback'), { done: true });
-    if (act === 'delFb') await F.deleteDoc(ref('feedback'));
+    let note = '';
+    if (act === 'fbPub' || act === 'fbHide' || act === 'mail') note = await saveReport(talk.feedback.find(f => f.id === id), act);
+    if (act === 'delFb') { const b = F.writeBatch(db); b.delete(ref('board')); b.delete(ref('feedback')); await b.commit(); }
     if (act === 'pub') {
-      const name = $('#n-' + id).value.trim() || '一位同學', reply = $('#r-' + id).value.trim();
+      const name = $('#n-' + id).value.trim() || anon(), reply = $('#r-' + id).value.trim();
       if (x.pub) await F.updateDoc(ref('board'), { name, reply });
       else { const b = F.writeBatch(db); b.set(ref('board'), { text: x.text, name, reply, likes: 0, at: x.at }); b.update(ref('notes'), { status: 'public' }); await b.commit(); }
     }
     if (act === 'hide') { if (x.pub) await unpublish(id); await F.updateDoc(ref('notes'), { status: 'hidden' }); }
     if (act === 'delNote') { if (x.pub) await unpublish(id); await F.deleteDoc(ref('notes')); }
-    await loadTalk();
+    await loadTalk(); if (note) { $('#bmsg').textContent = note; $('#bmsg').scrollIntoView({ block: 'center' }); }
   } catch (err) { $('#bmsg').textContent = '沒有成功：' + err.message; e.target.disabled = false; }
 };
 
