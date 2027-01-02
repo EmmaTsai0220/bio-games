@@ -1503,11 +1503,12 @@ function chestSVG() {
       <linearGradient id="${uid}dia" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#e2735f"/><stop offset="1" stop-color="#a8402f"/></linearGradient>
       <radialGradient id="${uid}heart" cx="40%" cy="35%" r="70%"><stop offset="0" stop-color="#e86a5c"/><stop offset="1" stop-color="#9e2b25"/></radialGradient>
       <filter id="${uid}sh" x="-20%" y="-20%" width="140%" height="140%"><feDropShadow dx="0" dy="3" stdDeviation="3" flood-color="#5a3a2a" flood-opacity=".28"/></filter>
+      <clipPath id="${uid}clip"><path class="above" d=""/></clipPath>
     </defs>
     <rect width="320" height="380" rx="14" fill="url(#${uid}bg)"/>
     <path d="M128 6 L128 40 Q70 48 46 78 Q28 104 26 160 L24 352 L296 352 L294 160 Q292 104 274 78 Q250 48 192 40 L192 6 Z" fill="url(#${uid}skin)" stroke="#b98a6a" stroke-width="2.5" filter="url(#${uid}sh)"/>
     <path d="M52 96 Q160 74 268 96 L268 300 Q160 330 52 300 Z" fill="#7a4b4b" opacity=".12"/>
-    <g class="lungs" filter="url(#${uid}sh)">
+    <g clip-path="url(#${uid}clip)"><g class="lungs" filter="url(#${uid}sh)">
       <path d="M146 112 Q120 98 102 110 Q72 132 66 190 Q60 252 72 294 Q112 266 146 262 Q150 230 148 200 Z" fill="url(#${uid}lung)" stroke="#8e3550" stroke-width="2.5"/>
       <path d="M174 112 Q200 98 218 110 Q248 132 254 190 Q260 252 248 294 Q210 266 186 264 Q176 256 184 246 Q170 236 172 200 Z" fill="url(#${uid}lung)" stroke="#8e3550" stroke-width="2.5"/>
       <g fill="none" stroke="#fbd3da" stroke-width="2" stroke-linecap="round" opacity=".85">
@@ -1515,7 +1516,7 @@ function chestSVG() {
         <path d="M174 150 Q200 170 220 200 M196 168 Q202 200 210 238 M212 196 Q230 210 236 236 M186 190 Q190 228 200 258"/>
       </g>
       <path d="M86 150 Q100 162 104 182 M234 150 Q220 162 216 182" stroke="#b9506c" stroke-width="1.5" fill="none" opacity=".6"/>
-    </g>
+    </g></g>
     <g class="trachea">
       <path d="M150 6 L150 132 Q146 144 132 152 M170 6 L170 132 Q174 144 188 152" fill="none" stroke="#c98d86" stroke-width="3"/>
       <path d="M150 6 L170 6 L170 132 Q174 144 188 152 L184 158 Q168 148 160 140 Q152 148 136 158 L132 152 Q146 144 150 132 Z" fill="#f2c4bc"/>
@@ -1551,6 +1552,8 @@ function setChest(root, a, labels) {
   });
   const dy = 296 + a * 32, sy = 304 + a * 10;
   root.querySelector('#diaph').setAttribute('d', `M50 ${sy} C90 ${dy - 70} 140 ${dy - 46} 160 ${dy - 30} C180 ${dy - 46} 230 ${dy - 70} 270 ${sy} L270 ${sy + 12} C230 ${dy - 56} 180 ${dy - 34} 160 ${dy - 18} C140 ${dy - 34} 90 ${dy - 56} 50 ${sy + 12} Z`);
+  // 肺只畫在橫膈上方
+  root.querySelector('.above').setAttribute('d', `M0 0 L0 ${sy + 6} L50 ${sy + 6} C90 ${dy - 63} 140 ${dy - 40} 160 ${dy - 24} C180 ${dy - 40} 230 ${dy - 63} 270 ${sy + 6} L320 ${sy + 6} L320 0 Z`);
   root.querySelector('.lungs').setAttribute('transform', `translate(160 104) scale(${1 + a * .07} ${1 + a * .18}) translate(-160 -104)`);
   root.querySelector('.heart').setAttribute('transform', `translate(0 ${a * 8})`);
   const inh = labels === 'in', exh = labels === 'out', ph = (performance.now() / 900) % 1;
